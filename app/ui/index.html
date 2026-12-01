@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H-Spatial Studio</title>
+<style>
+:root{--bg0:#050608;--bg1:#0c0e12;--bg2:rgba(255,255,255,.04);--bg3:rgba(255,255,255,.08);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+--t1:#e8edf2;--t2:#a3adb8;--t3:#6b7480;--ac:#22d3ee;--acs:rgba(34,211,238,.12);--acl:rgba(34,211,238,.45);--danger:#f87171;
+--font:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg0);color:var(--t1);font-family:var(--font);font-size:13px}
+body{display:flex;flex-direction:column;overflow:hidden}
+header{flex:none;display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--bg1)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:-.02em}.brand img{width:26px;height:26px;display:block}.brand span{color:var(--t3);font-weight:600;margin-left:-2px}
+.eng{margin-left:auto;display:flex;gap:8px;font-size:12px;color:var(--t2)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--line2);border-radius:999px}
+.langsw{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden}.langsw button{border:0;border-radius:0;padding:3px 10px;font-size:12px;background:transparent;color:var(--t2)}.langsw button.on{background:var(--acs);color:var(--ac);font-weight:700}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--t3)}.dot.ok{background:var(--ac)}.dot.bad{background:var(--danger)}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:400px 1fr}
+aside{min-height:0;overflow-y:auto;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:12px}
+aside::-webkit-scrollbar{width:8px}aside::-webkit-scrollbar-thumb{background:var(--bg3);border-radius:8px}
+@media(max-width:860px){body{overflow:auto}.app{display:block}aside{overflow:visible;border-right:0}.pane{height:70vh}}
+.card{background:var(--bg1);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{margin:0 0 10px;font-size:12px;color:var(--t2);font-weight:700;letter-spacing:.02em}
+.row{display:flex;gap:8px;align-items:center}.row+.row{margin-top:8px}
+input[type=text]{flex:1;min-width:0;background:var(--bg2);border:1px solid var(--line2);color:var(--t1);border-radius:8px;padding:8px 10px;font:inherit}
+input[type=text]:focus{outline:none;border-color:var(--acl)}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line2);background:var(--bg2);color:var(--t1);padding:8px 12px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover{background:var(--bg3)}button:disabled{opacity:.4;cursor:default}
+button.accent{background:var(--ac);border-color:var(--ac);color:#031418;font-weight:800}button.accent:hover{filter:brightness(1.08)}
+button.danger{border-color:rgba(248,113,113,.5);color:var(--danger)}
+button.sm{padding:5px 10px;font-size:12px}
+.grow{flex:1}
+.hint{color:var(--t3);font-size:12px;margin-top:6px;line-height:1.5}
+.drop{border:1.5px dashed var(--line2);border-radius:10px;padding:14px 12px;text-align:center;background:var(--bg2);transition:border-color .15s,background .15s}
+.drop .big{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--t2);font-weight:600;margin-bottom:10px}
+.drop .big svg{width:20px;height:20px;color:var(--ac)}
+.drop .row{justify-content:center}
+body.dragging .drop{border-color:var(--acl)}
+.drop.over{border-color:var(--ac);background:var(--acs)}
+.sel{margin-top:10px;font-size:12px;color:var(--t1);word-break:break-all;display:none}.sel.show{display:block}
+.sel small{color:var(--t3)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg label{border:1px solid var(--line2);border-radius:10px;padding:8px;cursor:pointer;background:var(--bg2)}
+.seg input{display:none}.seg label:has(input:checked){border-color:var(--acl);background:var(--acs)}
+.seg b{display:block;font-size:13px}.seg small{color:var(--t3);font-size:11px;line-height:1.4;display:block;margin-top:3px}
+.bar{height:6px;background:var(--bg2);border-radius:99px;overflow:hidden;margin:6px 0 10px}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .4s}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+.steps li{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--t3);padding:3px 0;border-bottom:1px solid var(--line)}
+.steps li.run{color:var(--t1)}.steps li.run em{color:var(--ac)}.steps li.ok{color:var(--t2)}.steps li.ok em{color:var(--ac)}
+.steps em{font-style:normal;font-size:11px}
+.log{margin-top:10px;height:170px;overflow:auto;background:#020304;border:1px solid var(--line);border-radius:8px;padding:8px;
+font:11px/1.55 ui-monospace,Menlo,Consolas,monospace;color:var(--t2);white-space:pre-wrap;word-break:break-all}
+.status{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.status b{font-size:14px}.status span{color:var(--t2);font-size:12px}
+.result{display:none}.result.show{display:block}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12px;color:var(--t2);margin-bottom:10px;word-break:break-all}.kv b{color:var(--t1);font-weight:600}
+.err{color:var(--danger)}
+svg{width:15px;height:15px;flex:none}
+select{background:var(--bg2);border:1px solid var(--line2);color:var(--t1);border-radius:8px;padding:7px 8px;font:inherit}
+select option{background:#0c0e12}
+.gpu-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line)}.gpu-row:first-of-type{border-top:0}
+.gpu-row b{min-width:90px}.gpu-row span{color:var(--t2);font-size:12px;flex:1}
+/* 오른쪽 3D 뷰어 */
+.pane{position:relative;min-width:0;min-height:0;background:#050608}
+.pane iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none}
+.pane.has iframe{display:block}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--t2);text-align:center;padding:24px}
+.pane.has .empty{display:none}
+.empty .ring{width:76px;height:76px;border-radius:50%;border:1.5px dashed var(--line2);display:flex;align-items:center;justify-content:center;color:var(--t3)}
+.empty .ring svg{width:30px;height:30px}
+.empty b{color:var(--t1);font-size:15px}
+.empty p{margin:0;font-size:12px;color:var(--t3);line-height:1.6;max-width:380px}
+.vtools{position:absolute;right:12px;top:60px;display:none;gap:6px;z-index:3}
+.pane.has .vtools{display:flex}
+.vtools button{background:rgba(12,14,18,.86);backdrop-filter:blur(8px)}
+.cover{position:absolute;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(5,6,8,.55);border:2px dashed var(--acl);border-radius:6px;margin:8px}
+.cover div{padding:10px 16px;border-radius:10px;background:var(--bg1);border:1px solid var(--line2);color:var(--t1);font-weight:600}
+body.dragging .cover{display:flex}
+.cover.over{background:rgba(34,211,238,.12);border-color:var(--ac)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:20;padding:8px 14px;background:var(--bg1);border:1px solid var(--line2);border-radius:9px;color:var(--t1);opacity:0;transition:opacity .2s;pointer-events:none;max-width:80vw}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/logo.png" alt="H-Spatial logo">H-Spatial<span>Studio</span></div>
+  <div class="eng"><span class="langsw" role="group" aria-label="Language"><button data-l="en">EN</button><button data-l="ko">한국어</button></span><span class="pill"><i class="dot" id="dColmap"></i>COLMAP</span><span class="pill"><i class="dot" id="dBrush"></i>Brush</span><span class="pill" id="ver">-</span></div>
+</header>
+<div class="app">
+<aside>
+  <section class="card" id="engCard" style="display:none">
+    <h2 data-en="First run: download the processing engines">처음 한 번: 처리 엔진 내려받기</h2>
+    <div id="engText" class="hint" style="margin:0 0 10px;color:var(--t2)"></div>
+    <div class="bar"><i id="engBar"></i></div>
+    <div class="row"><button class="accent" id="btnEng" data-en="Download engines">엔진 내려받기</button><span class="hint" id="engState" style="margin:0"></span></div>
+  </section>
+  <section class="card">
+    <h2 data-en="1. Photos · Videos">1. 사진 · 영상</h2>
+    <div class="drop" id="dropIn">
+      <div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span data-en="Drop folders or files here">폴더나 파일을 여기에 끌어다 놓기</span></div>
+      <div class="row">
+        <button class="sm" id="btnPhotos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6l2 2h10v10H3z"/></svg><span data-en="Select folder">폴더 선택</span></button>
+        <button class="sm" id="btnFiles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg><span data-en="Select files">파일 선택</span></button>
+      </div>
+      <div class="sel" id="sel"></div>
+    </div>
+    <div class="hint" id="photoInfo" data-en="Photos (10 or more) · videos (MP4 · MOV) · 360° photos/videos · raw 360 (.insv · .OSV). Mixing is fine. Files never leave this computer.">사진(10장 이상)·영상(MP4·MOV)·360도 사진/영상·360 원본(.insv · .OSV). 섞여 있어도 됩니다. 파일은 이 컴퓨터 밖으로 나가지 않습니다.</div>
+    <div class="row" id="frameRow" style="margin-top:8px;display:none"><span class="hint grow" style="margin:0" data-en="Frame interval for videos">영상에서 사진 뽑는 간격</span>
+      <select id="frameEvery"><option value="" data-en="Auto">자동</option><option value="0.5" data-en="Every 0.5 s">0.5초마다</option><option value="1" data-en="Every 1 s">1초마다</option><option value="2" data-en="Every 2 s">2초마다</option><option value="3" data-en="Every 3 s">3초마다</option></select></div>
+    <div class="row" style="margin-top:12px"><input type="text" id="name" placeholder="현장 이름 (지도에 표시)" data-en-ph="Site name (shown on the map)"></div>
+    <div class="row"><input type="text" id="out" placeholder="결과 폴더 (비우면 자동)" data-en-ph="Output folder (auto if empty)"><button class="sm" id="btnOut" data-en="Browse">선택</button></div>
+  </section>
+  <section class="card">
+    <h2 data-en="2. Quality">2. 품질</h2>
+    <div class="seg" id="presets"></div>
+    <div class="hint" data-en="Drone photos/videos with GPS are placed at their real position on the map. With an NVIDIA graphics card, feature extraction and matching run on the GPU.">GPS 가 있는 드론 사진·영상은 결과가 지도 위 제자리에 붙습니다. NVIDIA 그래픽카드가 있으면 특징점 찾기·맞추기를 GPU 로 합니다.</div>
+    <div class="row" style="margin-top:12px"><button class="accent grow" id="btnStart" data-en="Create 3DGS">3DGS 만들기</button><button class="danger" id="btnCancel" disabled data-en="Cancel">취소</button></div>
+  </section>
+  <section class="card">
+    <div class="status"><b id="stTitle" data-en="Idle">대기 중</b><span id="stTime"></span></div>
+    <div class="bar"><i id="bar"></i></div>
+    <ul class="steps" id="steps"></ul>
+    <div class="log" id="log"></div>
+  </section>
+  <section class="card result" id="result">
+    <h2 data-en="Result">결과</h2>
+    <div class="kv" id="kv"></div>
+    <div class="btns">
+      <button id="btnSpace" data-en="View in H-Space">H-Space에서 보기</button>
+      <button id="btnSpatial" data-en="Open H-Spatial map">H-Spatial 지도 열기</button>
+      <button id="btnFolder" style="grid-column:1/-1" data-en="Open output folder">결과 폴더 열기</button>
+    </div>
+    <div class="hint" id="resHint"></div>
+  </section>
+  <section class="card" id="gpuCard" style="display:none">
+    <h2 data-en="Use the discrete GPU for the web (H-Spatial · H-Space)">웹(H-Spatial · H-Space)을 외장 그래픽카드로</h2>
+    <div class="hint" style="margin:0 0 8px;color:var(--t2)" id="gpuText"></div>
+    <div id="gpuList"></div>
+    <div class="hint" data-en="Saved in the same place as Windows ‘Settings › System › Display › Graphics’ (this user account only). Fully close and reopen the browser afterwards.">윈도 '설정 › 시스템 › 디스플레이 › 그래픽'의 앱별 설정과 같은 곳에 저장됩니다(이 사용자 계정만). 바꾼 뒤 브라우저를 완전히 닫았다가 다시 열어야 적용됩니다.</div>
+  </section>
+</aside>
+<main class="pane" id="pane">
+  <iframe id="viewerFrame" title="3DGS viewer"></iframe>
+  <div class="empty">
+    <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></div>
+    <b data-en="3D result">3D 결과 보기</b>
+    <p data-en="The result appears here as soon as processing finishes.&lt;br&gt;You can also drop an existing result (model.ply · .spz) or result folder here.">처리가 끝나면 결과가 여기에 바로 나옵니다.<br>이미 만든 결과(model.ply · .spz)나 결과 폴더를 여기에 끌어다 놓아도 됩니다.</p>
+    <div class="row"><button id="btnOpenDir" data-en="Open result folder">결과 폴더 열기</button><button id="btnOpenFile" data-en="Open result file">결과 파일 열기</button></div>
+  </div>
+  <div class="vtools"><button class="sm" id="btnOpenDir2" data-en="Open another result">다른 결과 열기</button><button class="sm" id="btnCloseView" data-en="Close">닫기</button></div>
+  <div class="cover" id="cover"><div data-en="Drop here to open in 3D">여기에 놓으면 3D 로 엽니다</div></div>
+</main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+// 화면 언어 — 서버가 <html lang> 에 넣어 줌(영문판 · 한글판). 정적 문구는 data-en, 스크립트 문구는 T(한글, 영어)
+const EN = document.documentElement.lang === "en";
+const T = (ko, en) => EN ? en : ko;
+if (EN) {
+  document.querySelectorAll("[data-en]").forEach(el => { el.innerHTML = el.dataset.en; });
+  document.querySelectorAll("[data-en-ph]").forEach(el => { el.placeholder = el.dataset.enPh; });
+}
+// 언어 바꾸기: 저장 → 화면 다시 그림. 넣어 둔 입력·보고 있던 결과는 그대로 이어서
+document.querySelectorAll(".langsw button").forEach(b => {
+  b.classList.toggle("on", (b.dataset.l === "en") === EN);
+  b.onclick = async () => {
+    if ((b.dataset.l === "en") === EN) return;
+    try { sessionStorage.setItem("hdKeep", JSON.stringify({ inputs, name: $("name").value, out: $("out").value, view: viewerSrc && !viewerSrc.startsWith("bytes:") ? viewerSrc : null, viewName: $("pane").dataset.name || "", shownJob })); } catch (e) {}
+    await api("/api/lang", { lang: b.dataset.l });
+    location.reload();
+  };
+});
+const PRESET_EN = { fast: "Fast", normal: "Normal", high: "High quality" };
+const STEP_EN = { prep: "Prepare", features: "Features", match: "Matching", mapper: "Camera poses", undistort: "Undistort", train: "3DGS training", finish: "Align & map" };
+const api = (p, body) => fetch(p, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}).then(r => r.json());
+let since = 0, steps = [], presets = {}, job = null, inputs = [], shownJob = null;
+const fmt = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return EN ? (h ? h + "h " : "") + (h || m ? m + "m " : "") + x + "s" : (h ? h + "시간 " : "") + (h || m ? m + "분 " : "") + x + "초"; };
+const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let toastT;
+function toast(t, ms = 2600) { $("toast").textContent = t; $("toast").classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("show"), ms); }
+
+async function init() {
+  const s = await api("/api/state");
+  $("ver").textContent = "v" + s.version;
+  presets = s.presets; steps = s.steps;
+  if (EN) { Object.entries(presets).forEach(([k, p]) => p.label = PRESET_EN[k] || p.label); steps = steps.map(([k, t]) => [k, STEP_EN[k] || t]); }
+  $("presets").innerHTML = Object.entries(presets).map(([k, p]) =>
+    `<label title="${T(`긴 변 ${p.max_size}px · 학습 ${p.steps.toLocaleString()}회 · 영상 1개당 약 ${p.frames}장`, `Long side ${p.max_size}px · ${p.steps.toLocaleString()} training steps · about ${p.frames} frames per video`)}"><input type="radio" name="preset" value="${k}" ${k === "normal" ? "checked" : ""}><b>${p.label}</b><small>${T(`학습 ${p.steps.toLocaleString()}회`, `${p.steps.toLocaleString()} steps`)}<br>${p.splats ? T("최대 " + (p.splats / 10000).toLocaleString() + "만 개", "max " + (p.splats / 1e6).toLocaleString() + "M splats") : T("개수 제한 없음", "no splat limit")}</small></label>`).join("");
+  $("steps").innerHTML = steps.map(([k, t]) => `<li data-k="${k}"><span>${t}</span><em></em></li>`).join("");
+  showEngines(s.engines);
+  let keep = null;
+  try { keep = JSON.parse(sessionStorage.getItem("hdKeep") || "null"); sessionStorage.removeItem("hdKeep"); } catch (e) {}
+  if (keep) {
+    shownJob = keep.shownJob;
+    if (keep.inputs && keep.inputs.length) { await setInputs(keep.inputs); $("name").value = keep.name || ""; $("out").value = keep.out || ""; }
+    if (keep.view) showResult(keep.view, keep.viewName);
+  }
+  poll();
+  loadGpu();
+}
+async function loadGpu() {
+  const g = await api("/api/gpu");
+  if (!g.windows || !g.browsers.length) return;
+  $("gpuText").innerHTML = T("이 컴퓨터 그래픽: ", "Graphics in this computer: ") + `${g.gpus.join(" · ") || T("확인 못 함", "unknown")}.<br>` + (g.discrete.length > 0 && g.gpus.length > 1
+    ? T("내장·외장 그래픽이 함께 있으면 브라우저가 내장 그래픽으로 3D 를 그려 느려질 수 있습니다. 쓰는 브라우저를 '고성능'으로 바꾸세요.", "With both integrated and discrete graphics, browsers may draw 3D on the integrated GPU and run slowly. Set your browser to ‘High performance’.")
+    : T("외장 그래픽카드가 하나뿐이면 바꾸지 않아도 됩니다.", "With a single discrete GPU there is nothing to change."));
+  $("gpuList").innerHTML = g.browsers.map(b => `<div class="gpu-row"><b>${b.name}</b><span>${T("지금: ", "Now: ")}${b.prefLabel}</span>`
+    + (b.pref === 2 ? `<span style="flex:0;color:var(--ac)">${T("고성능 사용 중", "High performance")}</span>` : `<button class="sm" data-p="${encodeURIComponent(b.path)}">${T("고성능으로", "Use high performance")}</button>`) + `</div>`).join("");
+  $("gpuList").querySelectorAll("button").forEach(btn => btn.onclick = async () => { await api("/api/gpu/set", { path: decodeURIComponent(btn.dataset.p) }); loadGpu(); });
+  $("gpuCard").style.display = g.discrete.length ? "" : "none";
+}
+function openExternal(url) {
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.open_external) window.pywebview.api.open_external(url);
+  else window.open(url, "_blank");
+}
+
+// ── 오른쪽 3D 뷰어 ──
+let viewerSrc = null;
+function showResult(src, name) {
+  viewerSrc = src; $("pane").dataset.name = name || "";
+  $("viewerFrame").src = `/viewer.html?embed=1&lang=${EN ? "en" : "ko"}&src=${encodeURIComponent(src)}&name=${encodeURIComponent(name || "3DGS")}&t=${Date.now()}`;
+  $("pane").classList.add("has");
+}
+function closeViewer() { $("viewerFrame").src = "about:blank"; $("pane").classList.remove("has"); viewerSrc = null; }
+async function openResult(path, kind) {
+  const r = await api("/api/open-result", path ? { path } : { kind });
+  if (r.ok) showResult("/result/" + encodeURIComponent(r.file), r.name);
+  else if (r.error) toast(r.error, 4000);
+}
+$("btnOpenDir").onclick = () => openResult(null, "dir");
+$("btnOpenFile").onclick = () => openResult(null, "file");
+$("btnOpenDir2").onclick = () => openResult(null, "dir");
+$("btnCloseView").onclick = closeViewer;
+addEventListener("message", (e) => {
+  if (!e.data) return;
+  if (e.data.type === "hd-open-web") openExternal(e.data.url);
+  if (e.data.type === "hd-dragenter") document.body.classList.add("dragging");   // 뷰어 위로 바로 끌어온 경우 → 덮개를 띄워 놓는 곳을 이 화면으로
+});
+
+// ── 끌어다 놓기: 왼쪽(사진·영상) · 오른쪽(결과) ──
+//   프로그램 창(pywebview)은 놓은 파일의 실제 경로를 hdNativeDrop 으로 알려 줌. 브라우저로 열었을 때는 결과 파일만 바로 읽어 보여 줌
+let dropZone = "input";
+const zoneOf = (t) => (t && t.closest && t.closest("#pane")) ? "view" : "input";
+function endDrag() { document.body.classList.remove("dragging"); $("dropIn").classList.remove("over"); $("cover").classList.remove("over"); }
+document.addEventListener("dragenter", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) endDrag(); });
+document.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  document.body.classList.add("dragging");
+  const z = zoneOf(e.target);
+  $("dropIn").classList.toggle("over", z === "input");
+  $("cover").classList.toggle("over", z === "view");
+});
+document.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropZone = zoneOf(e.target);
+  endDrag();
+  if (!window.pywebview) browserDrop(e, dropZone);
+});
+window.hdNativeDrop = (paths) => {
+  if (!paths || !paths.length) { toast(T("놓은 파일의 위치를 읽지 못했습니다. 버튼으로 골라 주세요", "Could not read where the dropped files are. Please use the buttons.")); return; }
+  if (dropZone === "view") openResult(paths[0]);
+  else setInputs(paths);
+};
+async function browserDrop(e, zone) {
+  if (zone !== "view") { toast(T("브라우저로 열었을 때는 '폴더 선택'·'파일 선택' 버튼을 써 주세요 (프로그램 창에서는 끌어다 놓기 가능)", "In a browser, please use ‘Select folder’ / ‘Select files’ (drag and drop works in the program window)"), 4500); return; }
+  const it = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).find(Boolean);
+  let file = null;
+  if (it && it.isDirectory) {
+    const ents = await new Promise(res => it.createReader().readEntries(res, () => res([])));
+    const pick = ents.find(x => x.isFile && /^model\.(ply|spz)$/i.test(x.name)) || ents.find(x => x.isFile && /\.(ply|spz|splat|sog)$/i.test(x.name));
+    if (pick) file = await new Promise(res => pick.file(res, () => res(null)));
+  } else file = [...e.dataTransfer.files].find(f => /\.(ply|spz|splat|ksplat|sog)$/i.test(f.name));
+  if (!file) { toast(T("3DGS 결과(model.ply · .spz 등)를 놓아 주세요", "Drop a 3DGS result (model.ply, .spz …)")); return; }
+  const buf = await file.arrayBuffer();
+  $("viewerFrame").onload = () => { $("viewerFrame").contentWindow.postMessage({ type: "hd-bytes", name: file.name, buf }, "*", [buf]); $("viewerFrame").onload = null; };
+  showResult("bytes:" + file.name, file.name.replace(/\.[^.]+$/, ""));
+}
+
+// ── 입력(사진·영상) ──
+async function setInputs(paths, pre) {
+  if (job && job.state === "running") { toast(T("처리 중에는 입력을 바꿀 수 없습니다", "Inputs cannot be changed while processing")); return; }
+  $("photoInfo").textContent = T("살펴보는 중…", "Checking…");
+  const r = pre || await api("/api/inspect", { paths });
+  if (!r.paths || !r.paths.length) { $("photoInfo").innerHTML = `<span class="err">${T("고른 파일·폴더를 찾지 못했습니다", "The selected files/folders were not found")}</span>`; return; }
+  inputs = r.paths;
+  // 새 입력 → 이름·결과 폴더도 새로(이전 작업의 결과 폴더에 덮어쓰지 않게)
+  $("name").value = r.defaultName || "";
+  $("out").value = "";
+  $("out").placeholder = r.defaultOut ? T("자동: ", "Auto: ") + r.defaultOut : T("결과 폴더 (비우면 자동)", "Output folder (auto if empty)");
+  const base = (p) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+  $("sel").innerHTML = inputs.length === 1 ? esc(inputs[0]) : `${esc(base(inputs[0]))} <small>${T(`외 ${inputs.length - 1}개`, `+ ${inputs.length - 1} more`)} · ${esc(inputs[0].replace(/[\\/][^\\/]*$/, ""))}</small>`;
+  $("sel").classList.add("show");
+  showInfo(r.info);
+}
+function showInfo(info) {
+  if (!info) return;
+  const parts = [];
+  if (info.photos) parts.push(T(`사진 ${info.photos.toLocaleString()}장`, `${info.photos.toLocaleString()} photo${info.photos > 1 ? "s" : ""}`));
+  if (info.panos) parts.push(T(`360도 사진 ${info.panos.toLocaleString()}장`, `${info.panos.toLocaleString()} 360° photo${info.panos > 1 ? "s" : ""}`));
+  if (info.videos) parts.push(T(`영상 ${info.videos}개(${fmt(info.videoSeconds)}${info.panoVideos ? `, 360도 ${info.panoVideos}개` : ""})`, `${info.videos} video${info.videos > 1 ? "s" : ""} (${fmt(info.videoSeconds)}${info.panoVideos ? `, ${info.panoVideos} × 360°` : ""})`));
+  const enough = info.photos + info.panos >= 10 || info.videos > 0 || info.panos >= 3;
+  const gps = info.videos && !info.photos ? (info.videoGps === info.videos ? T("영상 위치 기록 있음 — 지도 위치 자동 맞춤", "videos have position data — placed on the map automatically") : info.videoGps ? T("일부 영상만 위치 기록", "only some videos have position data") : T("위치 기록 없음 — 바닥 수평만 맞춤", "no position data — levelled only"))
+    : info.gpsRatio >= 0.8 ? T("GPS 있음 — 지도 위치 자동 맞춤", "GPS found — placed on the map automatically") : info.gpsRatio > 0 ? T("일부만 GPS", "GPS in some photos only") : T("GPS 없음 — 바닥 수평만 맞춤 (지도용 폴더 없음)", "no GPS — levelled only (no map folder)");
+  $("photoInfo").innerHTML = !parts.length ? `<span class="err">${T("사진·영상이 없습니다", "No photos or videos")}</span>`
+    : !enough ? `<span class="err">${parts.join(" · ")} — ${T("사진은 10장 이상 필요합니다", "at least 10 photos are needed")}</span>` : `${parts.join(" · ")} · ${gps}`
+    + (info.skipped && info.skipped.length ? `<br><span class="err">${T("건너뜀: ", "Skipped: ")}${info.skipped.map(esc).join(", ")}</span>` : "");
+  $("frameRow").style.display = info.videos ? "" : "none";
+}
+$("btnPhotos").onclick = async () => { const r = await api("/api/pick", { kind: "photos", title: T("사진·영상 폴더 선택", "Select a folder of photos / videos") }); if (r.paths && r.paths.length) setInputs(r.paths, r); };
+$("btnFiles").onclick = async () => { const r = await api("/api/pick", { kind: "files", title: T("사진·영상 파일 선택 (여러 개 가능)", "Select photo / video files (several allowed)") }); if (r.paths && r.paths.length) setInputs(r.paths, r); };
+$("btnOut").onclick = async () => { const r = await api("/api/pick", { kind: "out", title: T("결과를 저장할 폴더 선택", "Select the output folder") }); if (r.path) $("out").value = r.path; };
+
+function showEngines(e) {
+  $("dColmap").className = "dot " + (e.colmap ? "ok" : "bad");
+  $("dBrush").className = "dot " + (e.brush ? "ok" : "bad");
+  const need = !e.colmap || !e.brush;
+  $("engCard").style.display = need || e.install.state === "running" ? "" : "none";
+  $("btnStart").disabled = need || (job && job.state === "running");
+  if (!need && e.install.state !== "running") return;
+  const a = e.assets, list = [];
+  if (!e.colmap && a.colmap) list.push(`COLMAP ${a.colmap.name} (${a.colmap.license}, ${e.nvidia ? T("NVIDIA GPU 버전", "NVIDIA GPU build") : T("CPU 버전", "CPU build")})`);
+  if (!e.brush && a.brush) list.push(`Brush ${a.brush.name} (${a.brush.license})`);
+  $("engText").innerHTML = T("사진 위치 계산(COLMAP)과 3DGS 학습(Brush)은 각 공식 배포처(GitHub)에서 받아 이 프로그램 폴더의 engines 에 둡니다.", "Camera pose estimation (COLMAP) and 3DGS training (Brush) are downloaded from their official GitHub releases into the engines folder of this program.") + `<br>${list.join(" · ")}`;
+  const st = e.install;
+  if (st.state === "running") {
+    const pct = st.total ? st.done / st.total : 0;
+    $("engBar").style.width = (pct * 100).toFixed(1) + "%";
+    $("engState").textContent = `${st.kind === "colmap" ? "COLMAP" : "Brush"} ${T("받는 중", "downloading")} ${(st.done / 1e6).toFixed(0)} / ${(st.total / 1e6).toFixed(0)} MB`;
+    $("btnEng").disabled = true;
+  } else {
+    $("btnEng").disabled = false;
+    $("engState").innerHTML = st.state === "failed" ? `<span class="err">${T("실패: ", "Failed: ")}${st.error}</span>` : "";
+  }
+}
+$("btnEng").onclick = () => api("/api/engines/install", {});
+$("btnStart").onclick = async () => {
+  if (!inputs.length) { toast(T("사진·영상 폴더나 파일을 먼저 골라 주세요", "Choose a folder or files of photos / videos first")); return; }
+  const preset = document.querySelector("input[name=preset]:checked").value;
+  const r = await api("/api/start", { inputs, out: $("out").value.trim(), name: $("name").value.trim(), preset,
+    frameEvery: $("frameEvery").value || null });
+  if (r.error) { toast(r.error, 4000); return; }
+  $("out").value = r.out; since = 0; $("log").textContent = ""; $("result").classList.remove("show");
+};
+$("btnCancel").onclick = () => api("/api/cancel", {});
+$("btnFolder").onclick = () => job && api("/api/reveal", { path: job.out });
+$("btnSpace").onclick = () => {
+  const u = `${location.origin}${viewerSrc && !viewerSrc.startsWith("bytes:") ? viewerSrc : "/result/model.ply"}`;
+  openExternal(`https://harangdrone.com/h-space.html?model=${encodeURIComponent(u)}&title=${encodeURIComponent(job ? job.name : "3DGS")}`);
+};
+$("btnSpatial").onclick = () => { openExternal("https://harangdrone.com/h-spatial.html"); if (job && job.result && job.result.tiles) api("/api/reveal", { path: job.result.tiles }); };
+
+async function poll() {
+  try {
+    const s = await api("/api/state?since=" + since);
+    showEngines(s.engines);
+    const j = s.job;
+    if (j) {
+      job = j;
+      if (j.lines.length) { const L = $("log"); const atEnd = L.scrollTop + L.clientHeight >= L.scrollHeight - 20; L.textContent += j.lines.join("\n") + "\n"; if (atEnd) L.scrollTop = L.scrollHeight; }
+      since = j.next;
+      $("bar").style.width = (j.progress * 100).toFixed(1) + "%";
+      const run = j.state === "running";
+      $("btnStart").disabled = run || !s.engines.colmap || !s.engines.brush; $("btnCancel").disabled = !run;
+      const cur = steps.find(x => x[0] === j.step);
+      $("stTitle").innerHTML = run ? `${cur ? cur[1] : T("준비", "Starting")} · ${(j.progress * 100).toFixed(0)}%`
+        : j.state === "done" ? T("완료", "Done") : j.state === "failed" ? `<span class="err">${T("실패 — ", "Failed — ")}${esc(j.error)}</span>` : j.state === "cancelled" ? T("취소됨", "Cancelled") : T("대기 중", "Idle");
+      let eta = "";
+      if (run && j.progress > 0.04) eta = ` · ${T("남은 시간 약", "about")} ${fmt(j.elapsed * (1 - j.progress) / j.progress)}${T("", " left")}`;
+      $("stTime").textContent = j.elapsed ? `${T("경과", "Elapsed")} ${fmt(j.elapsed)}${eta}` : "";
+      document.querySelectorAll("#steps li").forEach(li => {
+        const k = li.dataset.k, done = j.done.includes(k);
+        li.className = done ? "ok" : (k === j.step && run ? "run" : "");
+        li.querySelector("em").textContent = done ? fmt(j.timing[k] || 0) : (k === j.step && run ? Math.round(j.stepFrac * 100) + "%" : "");
+      });
+      if (j.state === "done" && j.result) {
+        const r = j.result;
+        $("kv").innerHTML = `<span>${T("H-Space 용", "For H-Space")}</span><b>${esc(r.model)}</b>` + (r.tiles ? `<span>${T("지도용", "For the map")}</span><b>${esc(r.tiles)}</b>` : "")
+          + (r.splats ? `<span>${T("가우시안", "Gaussians")}</span><b>${r.splats.toLocaleString()}${T("개", "")}</b>` : "")
+          + `<span>${T("위치 맞춤", "Alignment")}</span><b>${r.mode === "gps" ? `GPS (${T("위도", "lat")} ${r.georef.lat.toFixed(5)}, ${T("경도", "lon")} ${r.georef.lon.toFixed(5)})` : T("바닥 수평만 (GPS 없음)", "levelled only (no GPS)")}</b>`;
+        $("btnSpatial").disabled = !r.tiles;
+        $("resHint").innerHTML = (r.tiles ? T("H-Spatial 지도에는 결과 폴더의 <b>tiles</b> 폴더를 지도 위로 끌어다 놓으면 제자리에 붙습니다.<br>", "Drop the <b>tiles</b> folder of the result onto the H-Spatial map to place it at its real position.<br>") : "")
+          + T("'H-Space에서 보기'는 이 프로그램이 켜져 있는 동안 동작합니다. 크롬이 처음 한 번 '로컬 네트워크 기기 접근'을 물으면 허용해 주세요.", "‘View in H-Space’ works while this program is running. If Chrome asks once for ‘local network access’, please allow it.");
+        $("result").classList.add("show");
+        if (shownJob !== j.out) { shownJob = j.out; showResult("/result/model.ply", j.name); }   // 끝나면 오른쪽에 바로
+      }
+    }
+  } catch (e) { $("stTitle").innerHTML = `<span class="err">${T("프로그램과 연결이 끊겼습니다 (창을 닫았나요?)", "Lost connection to the program (was the window closed?)")}</span>`; }
+  setTimeout(poll, 1000);
+}
+init();
+</script>
+</body>
+</html>

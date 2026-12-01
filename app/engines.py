@@ -1,0 +1,192 @@
+"""외부 엔진(COLMAP · Brush) 찾기 — 프로그램 옆 engines/ 폴더 → 환경 변수 → PATH 순서."""
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+from pathlib import Path
+
+
+def tr(ko: str, en: str) -> str:
+    """화면에 보일 문장 — 한글판·영문판 (recon/hd_i18n)."""
+    from hd_i18n import tr as _tr
+    return _tr(ko, en)
+
+IS_WIN = sys.platform.startswith("win")
+EXE = ".exe" if IS_WIN else ""
+
+
+def app_dir() -> Path:
+    """실행 파일(PyInstaller) 또는 이 소스 파일이 있는 폴더."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+def _first(paths):
+    for p in paths:
+        if p and Path(p).is_file():
+            return str(Path(p))
+    return None
+
+
+def find_colmap() -> str | None:
+    e = app_dir() / "engines" / "colmap"
+    return _first([
+        os.environ.get("HD_COLMAP"),
+        e / f"COLMAP{EXE}" if IS_WIN else None,            # 윈도 배포판: COLMAP.bat 대신 bin/colmap.exe
+        e / "bin" / f"colmap{EXE}",
+        e / f"colmap{EXE}",
+        *((sorted(e.rglob("Contents/MacOS/colmap")) + sorted(e.rglob("bin/colmap"))) if (e.is_dir() and not IS_WIN) else []),
+        shutil.which("colmap"),
+    ])
+
+
+def find_brush() -> str | None:
+    """하랑드론 포크 Brush(brush-cli, H-Spatial-Brush 릴리스) → 공식 배포판 brush_app 순서."""
+    e = app_dir() / "engines" / "brush"
+    cands = [os.environ.get("HD_BRUSH"), e / f"brush-cli{EXE}", e / f"brush_app{EXE}", e / f"brush{EXE}"]
+    if e.is_dir():
+        cands += sorted(e.rglob(f"brush-cli{EXE}")) + sorted(e.rglob(f"brush_app{EXE}"))
+    cands += [shutil.which("brush-cli"), shutil.which("brush_app")]
+    return _first(cands)
+
+
+_BRUSH_FLAGS: dict[str, set] = {}
+
+
+def brush_flags(brush: str) -> set:
+    """이 Brush 가 받는 옵션 이름들 (버전마다 다름: v0.3 --total-steps → 최신 --total-train-iters)."""
+    if brush not in _BRUSH_FLAGS:
+        import re
+        import subprocess
+        try:
+            r = subprocess.run([brush, "--help"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                               **({"creationflags": subprocess.CREATE_NO_WINDOW} if IS_WIN else {}))
+            _BRUSH_FLAGS[brush] = set(re.findall(r"--([a-z0-9][a-z0-9-]+)", r.stdout + r.stderr))
+        except Exception:  # noqa: BLE001
+            _BRUSH_FLAGS[brush] = set()
+    return _BRUSH_FLAGS[brush]
+
+
+def colmap_env(colmap: str) -> dict:
+    """윈도 배포판 COLMAP 은 같은 폴더의 lib/plugins 를 PATH 에 넣어야 실행됨."""
+    env = dict(os.environ)
+    root = Path(colmap).resolve().parent
+    if root.name.lower() == "bin":
+        root = root.parent
+    extra = [str(root / "lib"), str(root / "bin"), str(root)]
+    env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "")])
+    if IS_WIN:
+        env.setdefault("QT_PLUGIN_PATH", str(root / "plugins"))
+    return env
+
+
+def has_nvidia() -> bool:
+    if not IS_WIN and sys.platform == "darwin":
+        return False
+    return bool(shutil.which("nvidia-smi")) or Path(r"C:\Windows\System32\nvidia-smi.exe").exists()
+
+
+# ── 처음 실행 때 엔진 내려받기 ──
+# COLMAP: 공식 배포판 그대로. Brush: 하랑드론 포크(H-Spatial-Brush, Apache-2.0) 릴리스 —
+# upstream 고정 커밋 + 사진별 밝기·색 보정. 버전은 BRUSH_TAG 하나로 관리(포크 저장소 CHANGES.md 참고).
+COLMAP_TAG = "4.2.1"
+BRUSH_REPO, BRUSH_TAG = "harangdrone/H-Spatial-Brush", "hs-v1.0.0-dev.1"
+
+
+def engine_assets():
+    import platform
+    mac = sys.platform == "darwin"
+    if IS_WIN:
+        c = "colmap-x64-windows-cuda.zip" if has_nvidia() else "colmap-x64-windows-nocuda.zip"
+        t = "x86_64-pc-windows-msvc"
+    elif mac and platform.machine() == "arm64":
+        c, t = "colmap-arm64-macos.zip", "aarch64-apple-darwin"
+    elif mac:
+        c, t = None, "x86_64-apple-darwin"
+    else:
+        c, t = None, "x86_64-unknown-linux-gnu"
+    b = f"hs-brush-cli-{t}." + ("zip" if IS_WIN else "tar.xz")
+    base = f"https://github.com/{BRUSH_REPO}/releases/download/{BRUSH_TAG}/{b}"
+    return {
+        "colmap": dict(url=f"https://github.com/colmap/colmap/releases/download/{COLMAP_TAG}/{c}", name=c, license="BSD-3-Clause") if c else None,
+        "brush": dict(url=base, name=b, license="Apache-2.0", sha256=base + ".sha256"),
+    }
+
+
+INSTALL = {"state": "idle", "kind": None, "done": 0, "total": 0, "error": None}
+
+
+def _download(url: str, dst: Path, kind: str):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "HSpatialStudio"})
+    with urllib.request.urlopen(req, timeout=60) as r, open(dst, "wb") as f:
+        INSTALL.update(kind=kind, done=0, total=int(r.headers.get("Content-Length") or 0))
+        while chunk := r.read(1 << 20):
+            f.write(chunk)
+            INSTALL["done"] += len(chunk)
+
+
+def _extract(arc: Path, dest: Path):
+    import tarfile
+    import zipfile
+    tmp = dest.with_name(dest.name + "_tmp")
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir(parents=True)
+    if arc.suffix == ".zip":
+        with zipfile.ZipFile(arc) as z:
+            z.extractall(tmp)
+    else:
+        with tarfile.open(arc) as t:
+            t.extractall(tmp, filter="data") if sys.version_info >= (3, 12) else t.extractall(tmp)
+    items = [x for x in tmp.iterdir() if x.name != "__MACOSX"]
+    if len(items) == 1 and items[0].suffix == ".zip":                   # 맥 COLMAP 은 zip 안에 zip 이 하나 더 있음
+        import zipfile as _z
+        inner = items[0]
+        with _z.ZipFile(inner) as z:
+            z.extractall(tmp)
+        inner.unlink()
+        items = [x for x in tmp.iterdir() if x.name != "__MACOSX"]
+    root = items[0] if len(items) == 1 and items[0].is_dir() and items[0].suffix != ".app" else tmp     # 맨 위 폴더 하나면 벗겨냄
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.move(str(root), dest)
+    if tmp.exists():
+        shutil.rmtree(tmp, ignore_errors=True)
+    if not IS_WIN:
+        for f in dest.rglob("*"):
+            if f.is_file() and not f.is_symlink() and (f.name in ("colmap", "brush_app", "brush-cli") or f.parent.name in ("bin", "MacOS")):
+                f.chmod(f.stat().st_mode | 0o111)
+
+
+def install_engines():
+    """없는 엔진만 내려받아 engines/ 에 풂. 진행 상황은 INSTALL."""
+    import hashlib
+    import urllib.request
+    INSTALL.update(state="running", error=None)
+    try:
+        eng = app_dir() / "engines"
+        eng.mkdir(exist_ok=True)
+        for kind, finder in (("colmap", find_colmap), ("brush", find_brush)):
+            a = engine_assets()[kind]
+            if finder() or not a:
+                continue
+            arc = eng / a["name"]
+            _download(a["url"], arc, kind)
+            if a.get("sha256"):
+                want = urllib.request.urlopen(urllib.request.Request(a["sha256"], headers={"User-Agent": "HSpatialStudio"}), timeout=30).read().decode().split()[0]
+                got = hashlib.sha256(arc.read_bytes()).hexdigest()
+                if want.lower() != got.lower():
+                    raise RuntimeError(tr(f"{a['name']} 검증 실패 (sha256 불일치)", f"{a['name']} verification failed (sha256 mismatch)"))
+            _extract(arc, eng / kind)
+            arc.unlink()
+        INSTALL.update(state="done", kind=None)
+    except Exception as e:  # noqa: BLE001
+        INSTALL.update(state="failed", error=str(e))
+
+
+def describe():
+    return {"colmap": find_colmap(), "brush": find_brush(), "platform": sys.platform, "nvidia": has_nvidia(),
+            "install": dict(INSTALL), "assets": engine_assets()}

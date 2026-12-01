@@ -1,0 +1,69 @@
+# H-Spatial Studio
+
+Create **3D Gaussian Splatting (3DGS)** scenes from **photos, videos, 360° photos/videos and raw 360 camera footage** on your own computer.
+H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Your files never leave your computer.
+
+- Output: `model.ply` for H-Space (3D viewer), plus a `tiles/` folder that drops straight onto the H-Spatial map when the input has GPS
+- Built-in 3D viewer (keyboard and mouse); more tools via "View in H-Space" on the web (harangdrone.com)
+- The installers include COLMAP and Brush — install and start right away
+- **English and Korean** interface — switch with the EN / 한국어 buttons at the top (the choice is remembered; the first start follows the system language)
+
+## Download
+
+- **Installers**: [Releases](https://github.com/harangdrone/H-SpatialStudio/releases)
+  - Windows 10 / 11 (64-bit): `HSpatialStudio-Setup-<version>.exe` — installs into your user folder, no administrator rights needed
+  - macOS (Apple Silicon): `HSpatialStudio-<version>-macos-arm64.dmg`
+- The programs are not code-signed yet, so a warning appears on first launch.
+  - Windows: "More info → Run anyway" (it cannot run while Windows 11 Smart App Control is on).
+  - macOS 15 or later: open the app once, then **System Settings › Privacy & Security › "Open Anyway"**.
+  - See the [release notes](https://github.com/harangdrone/H-SpatialStudio/releases) for details.
+
+## How to use
+
+1. Drop folders or files of photos/videos on the left, or use "Select folder" / "Select files". Mixed inputs are fine.
+2. Enter a site name, pick a quality (Fast · Normal · High quality), then click **Create 3DGS**.
+3. When it finishes, the result appears in the 3D viewer on the right. From there:
+   - **View in H-Space** opens it on the web.
+   - **H-Spatial map**: drop the `tiles` folder onto the map.
+4. To reopen an earlier result, drop its result folder or `model.ply` onto the viewer.
+
+| Input | Processing |
+|---|---|
+| Photos (JPG · PNG · TIFF · DNG) | Resized per quality level, EXIF/XMP (GPS) kept |
+| Videos (MP4 · MOV · MKV) | The sharpest frame of each interval. For DJI videos, positions from the embedded telemetry track (or SRT) are written into each frame, so the result is placed on the map automatically. Hovering segments are skipped |
+| 360° photos/videos (equirectangular 2:1) | Each image is split into 12 regular 90° views that are solved as one rigid camera rig |
+| Raw 360 videos (DJI .OSV · Insta360 .insv, two fisheye lenses) | No stitching — the lens images are used directly:<br>1. Each lens is calibrated (focal length, distortion).<br>2. The rotation between the lenses is estimated.<br>3. Both lenses are solved as one rig.<br>4. Each lens is split into 7 regular views for training, with a mask at the lens edge.<br>GPS comes from the recording. "Up" comes from the camera's motion sensor (Insta360 gyro/accelerometer, DJI attitude). Tested with Osmo 360, Insta360 X5, Avata 360 and Antigravity A1 |
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `app/studio.py` | Program start-up — window (pywebview: WebView2 on Windows, WebKit on macOS) plus a small server on 127.0.0.1 only |
+| `app/pipeline.py` | Processing steps: prepare → features → matching → camera poses → undistort → training → finish |
+| `app/media.py` | Reading photos, videos and 360 media; DJI telemetry and SRT; 360 → 12 views; raw 360 (.OSV · .insv) lens images and GPS |
+| `app/fisheye.py` | Raw 360 fisheye: rotation between the lenses (hand-eye calibration), fisheye → 7 regular views and masks for training |
+| `app/imu360.py` | Raw 360 motion sensor → "up" direction. The sensor-to-lens rotation is solved automatically by comparing with the image rotations |
+| `app/engines.py` | Finds COLMAP and Brush (`engines/` → environment variables → PATH), or downloads them (COLMAP official release, Brush from our fork [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush), version in `BRUSH_TAG`) |
+| `app/gpu.py` | Graphics card detection; per-browser "High performance GPU" setting on Windows |
+| `app/ui/` | Main screen `index.html`, built-in viewer `viewer.html`, `vendor/` (three.js · Spark, MIT) |
+| `app/build.py`, `app/installer/` | Builds the program and installers (PyInstaller · Inno Setup · DMG) |
+| `recon/` | Finishing step — levelling, GPS position, real-world scale, cleanup, 3D Tiles for the map (numpy only). `hd_i18n.py` picks English or Korean messages |
+| `app/README.ko.md`, `app/THIRD_PARTY.ko.md` | Korean copies, installed next to the English ones |
+| `.github/workflows/build.yml` | Builds the Windows and macOS installers; `v*` tags are published to Releases |
+
+## Development
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r app/requirements.txt
+.venv/bin/python app/studio.py                 # program window (language: saved choice or system language)
+.venv/bin/python app/studio.py --lang ko       # force a language for this run (en / ko)
+.venv/bin/python app/studio.py --browser       # browser instead of a window
+HD_STUDIO_STEPS=1500 .venv/bin/python app/studio.py   # testing: fewer training steps
+# Engines: put them in app/engines/, or set HD_COLMAP · HD_BRUSH, or have them on PATH
+.venv/bin/pip install pyinstaller && .venv/bin/python app/build.py --engines --installer
+```
+
+## License
+
+The H-Spatial Studio code is proprietary to H-Spatial (Harang Drone). It may not be used or redistributed without permission. A license has not been decided yet.
+Third-party programs and libraries are listed in [app/THIRD_PARTY.md](app/THIRD_PARTY.md).

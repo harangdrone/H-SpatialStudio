@@ -1,0 +1,74 @@
+name: Build
+
+# 설치 파일 만들기 — 윈도(Inno Setup .exe) · 맥(.dmg), COLMAP · Brush 포함.
+# main 에 push 하거나 Actions 탭에서 직접 실행 → Artifacts. v* 태그를 push 하면 GitHub Releases 에도 올림.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**", "bench/**"]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            out: "dist/HSpatialStudio-Setup-*.exe"
+          - os: macos-latest
+            out: "dist/HSpatialStudio-*.dmg"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python packages
+        run: python -m pip install --upgrade pip -r app/requirements.txt pyinstaller
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build (with engines)
+        working-directory: app
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python build.py --engines --installer
+      - name: Smoke test (engines run, server answers)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then H=dist/HSpatialStudio; EXE=$H/HSpatialStudio.exe; C=$(ls $H/engines/colmap/bin/colmap.exe 2>/dev/null || ls $H/engines/colmap/COLMAP.bat); else H=dist/HSpatialStudio.app/Contents/MacOS; EXE=$H/HSpatialStudio; C=$(ls $H/engines/colmap/bin/colmap 2>/dev/null || find $H/engines/colmap -name colmap -type f | head -1); fi
+          echo "COLMAP: $C"; "$C" help | head -3 || true
+          B=$(find $H/engines/brush -iname 'brush-cli*' -type f | head -1); echo "Brush: $B"; "$B" --help > brush_help.txt; grep -q -- "--exposure-compensation" brush_help.txt
+          "$EXE" --no-window --port 8797 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8797/api/state > state.json && break; sleep 1; done
+          python -c "import json;s=json.load(open('state.json',encoding='utf-8'));e=s['engines'];print(s['version'],e['colmap'],e['brush']);assert e['colmap'] and e['brush']"
+          curl -sf -X POST -H "Content-Type: application/json" -d '{"lang":"ko"}' http://127.0.0.1:8797/api/lang | grep -q '"ko"'
+          curl -sf http://127.0.0.1:8797/ | grep -q '<html lang="ko">'
+          curl -sf -X POST -H "Content-Type: application/json" -d '{"lang":"en"}' http://127.0.0.1:8797/api/lang | grep -q '"en"'
+          curl -sf http://127.0.0.1:8797/ -o index.html && grep -q "H-Spatial Studio" index.html
+          curl -sf http://127.0.0.1:8797/viewer.html -o viewer.html && grep -q "SplatMesh" viewer.html
+          python -c "import av,webview;print('av',av.__version__)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HSpatialStudio-${{ runner.os }}
+          path: ${{ matrix.out }}
+          retention-days: 30
+          compression-level: 0
+      - name: Release (tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "H-Spatial Studio $GITHUB_REF_NAME" --notes-file docs/RELEASE_NOTES.md || true
+          gh release upload "$GITHUB_REF_NAME" ${{ matrix.out }} --clobber
+    permissions:
+      contents: write

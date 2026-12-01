@@ -1,0 +1,183 @@
+"""
+H-Spatial Studio 실행 파일 · 설치 파일 만들기
+
+  python build.py                    → dist/HSpatialStudio/ (윈도) 또는 dist/HSpatialStudio.app (맥)
+  python build.py --engines          → 위 + COLMAP(공식) · Brush(하랑드론 포크 릴리스)를 받아 안에 넣음 (설치 파일용)
+  python build.py --engines --installer
+                                     → 윈도: dist/HSpatialStudio-Setup-<버전>.exe (Inno Setup)
+                                       맥  : dist/HSpatialStudio-<버전>-macos-arm64.dmg
+  화면 언어(영어 · 한국어)는 프로그램 안에서 바꿈 — 설치 파일은 하나
+
+COLMAP 은 공식 GitHub Releases 에서 그대로, Brush 는 하랑드론 포크(harangdrone/H-Spatial-Brush) 릴리스에서 받아(sha256 확인)
+넣고, 라이선스 파일을 함께 둠.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+RECON = ROOT / "recon"
+NAME = "HSpatialStudio"
+IS_WIN, IS_MAC = sys.platform.startswith("win"), sys.platform == "darwin"
+
+for _s in (sys.stdout, sys.stderr):   # 윈도 콘솔·리디렉션 인코딩에서 한글 출력이 죽지 않게
+    try:
+        _s.reconfigure(errors="replace")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def version() -> str:
+    return re.search(r'VERSION = "([^"]+)"', (HERE / "studio.py").read_text(encoding="utf-8")).group(1)
+
+
+def make_icons(build: Path):
+    """브랜드 로고(검정 배경판) → .ico · .icns."""
+    from PIL import Image
+    im = Image.open(ROOT / "assets" / "icon-512.png").convert("RGBA")
+    ico, icns = build / "icon.ico", build / "icon.icns"
+    im.save(ico, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    try:
+        im.save(icns)
+    except Exception:  # noqa: BLE001
+        icns = None
+    return ico, icns
+
+
+def pyinstaller(dist: Path, build: Path):
+    ico, icns = make_icons(build)
+    sep = os.pathsep
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed", "--name", NAME,
+           "--paths", str(RECON), "--paths", str(HERE), "--add-data", f"{HERE / 'ui'}{sep}ui",
+           "--icon", str(icns if (IS_MAC and icns) else ico),
+           "--collect-all", "webview", "--collect-submodules", "av",
+           "--hidden-import", "hd_finish", "--hidden-import", "hd_align", "--hidden-import", "hd_tiles",
+           "--hidden-import", "hd_ply", "--hidden-import", "hd_colmap", "--hidden-import", "imu360",
+           "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
+           "--distpath", str(dist), "--workpath", str(build), "--specpath", str(build), str(HERE / "studio.py")]
+    if IS_MAC:
+        cmd += ["--osx-bundle-identifier", "com.hspatial.studio"]
+    print(" ".join(cmd))
+    subprocess.check_call(cmd)
+    app = dist / (NAME + ".app") if IS_MAC else dist / NAME
+    # 엔진·문서가 놓일 곳: 윈도 = 실행 파일 옆, 맥 = .app/Contents/MacOS (실행 파일 옆)
+    home = app / "Contents" / "MacOS" if IS_MAC else app
+    (home / "engines").mkdir(exist_ok=True)
+    for f in ("README.md", "THIRD_PARTY.md", "README.ko.md", "THIRD_PARTY.ko.md"):
+        shutil.copy(HERE / f, home / f)
+    return app, home
+
+
+def bundle_engines(home: Path):
+    """COLMAP(공식) · Brush(하랑드론 포크 릴리스)를 받아 engines/ 에 (윈도: NVIDIA GPU 버전 — NVIDIA 가 없으면 프로그램이 CPU 로 돌림)."""
+    sys.path.insert(0, str(HERE))
+    import engines
+    engines.app_dir = lambda: home                         # 받은 엔진을 만들 프로그램 폴더에 풀도록
+    engines.has_nvidia = lambda: True                      # 설치 파일에는 GPU 버전(없는 컴퓨터는 CPU 로 실행)
+    engines.install_engines()
+    if engines.INSTALL["state"] != "done":
+        raise SystemExit("엔진 받기 실패: " + str(engines.INSTALL["error"]))
+    # COLMAP 배포판의 시험용 프로그램(*_test)은 쓰지 않으므로 뺌 (설치 파일 크기·압축 메모리)
+    removed = 0
+    for f in list((home / "engines" / "colmap").rglob("*_test*")):
+        if f.is_file() and re.search(r"_test(\.exe)?$", f.name):
+            f.unlink(); removed += 1
+    print("COLMAP 시험용 프로그램", removed, "개 뺌")
+    c, b = engines.find_colmap(), engines.find_brush()
+    print("COLMAP:", c, "\nBrush :", b)
+    if not c or not b:
+        raise SystemExit("엔진을 찾지 못했습니다")
+    return c, b
+
+
+def build_brush(home: Path, work: Path):
+    """(개발용) 하랑드론 포크 Brush 를 소스에서 직접 빌드해 engines/brush/ 에 넣음 — 릴리스 대신 포크의 다른 브랜치·커밋을 시험할 때.
+    기본은 engines.BRUSH_TAG, HD_BRUSH_REF 환경 변수로 바꿀 수 있음. Rust(cargo) 필요."""
+    sys.path.insert(0, str(HERE))
+    import engines
+    ref = os.environ.get("HD_BRUSH_REF") or engines.BRUSH_TAG
+    src = work / "brush-src"
+    if not (src / ".git").exists():
+        src.mkdir(parents=True, exist_ok=True)
+        subprocess.check_call(["git", "init", "-q"], cwd=src)
+        subprocess.check_call(["git", "remote", "add", "origin", f"https://github.com/{engines.BRUSH_REPO}.git"], cwd=src)
+    subprocess.check_call(["git", "fetch", "-q", "--depth", "1", "origin", ref], cwd=src)
+    subprocess.check_call(["git", "checkout", "-q", "--force", "FETCH_HEAD"], cwd=src)
+    subprocess.check_call(["git", "clean", "-qfd"], cwd=src)
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=src, text=True).strip()
+    env = dict(os.environ, CARGO_TARGET_DIR=str(work / "brush-target"))
+    subprocess.check_call(["cargo", "build", "--release", "--locked", "-p", "brush-cli"], cwd=src, env=env)
+    exe = "brush-cli.exe" if IS_WIN else "brush-cli"
+    out = home / "engines" / "brush"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    shutil.copy2(work / "brush-target" / "release" / exe, out / exe)
+    for f in ("LICENSE", "CHANGES.md"):
+        shutil.copy2(src / f, out / f)
+    (out / "SOURCE.txt").write_text(
+        f"H-Spatial build of Brush (Apache-2.0)\nSource: https://github.com/{engines.BRUSH_REPO} commit {commit} ({ref})\n"
+        "Upstream: https://github.com/ArthurBrussee/brush\nChanges: see CHANGES.md\n", encoding="utf-8")
+    print("Brush 빌드:", out / exe)
+    return out / exe
+
+
+def inno_setup(app: Path, dist: Path, ver: str, build: Path):
+    iss = HERE / "installer" / "HSpatialStudio.iss"
+    iscc = shutil.which("iscc") or next((p for p in (r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe", r"C:\Program Files\Inno Setup 6\ISCC.exe")
+                                         if Path(p).exists()), None)
+    if not iscc:
+        raise SystemExit("Inno Setup(ISCC.exe)이 없습니다 — https://jrsoftware.org/isinfo.php")
+    subprocess.check_call([iscc, f"/DAppVersion={ver}", f"/DSourceDir={app}", f"/DOutDir={dist}",
+                           f"/DIconFile={build / 'icon.ico'}", str(iss)])
+
+
+def dmg(app: Path, dist: Path, ver: str):
+    out = dist / f"{NAME}-{ver}-macos-{platform.machine()}.dmg"
+    stage = dist / "dmg"
+    shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir()
+    shutil.copytree(app, stage / app.name, symlinks=True)
+    os.symlink("/Applications", stage / "Applications")
+    subprocess.check_call(["codesign", "--force", "--deep", "--sign", "-", str(stage / app.name)])   # 임시 서명(인증서 없음)
+    subprocess.check_call(["hdiutil", "create", "-volname", "H-Spatial Studio", "-srcfolder", str(stage), "-ov", "-format", "UDZO", str(out)])
+    shutil.rmtree(stage, ignore_errors=True)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--engines", action="store_true", help="COLMAP · Brush 를 넣음")
+    ap.add_argument("--brush-src", action="store_true", help="(개발용) Brush 를 하랑드론 포크 소스에서 직접 빌드해 넣음(릴리스 대신, HD_BRUSH_REF)")
+    ap.add_argument("--installer", action="store_true", help="설치 파일(윈도 .exe · 맥 .dmg)까지")
+    a = ap.parse_args()
+    dist, build = ROOT / "dist", ROOT / "build"
+    for d in (dist, build):
+        shutil.rmtree(d, ignore_errors=True)
+    build.mkdir(parents=True)
+    ver = version()
+    app, home = pyinstaller(dist, build)
+    if a.engines:
+        bundle_engines(home)
+    if a.brush_src:
+        build_brush(home, ROOT / "build-cache")
+    if a.installer:
+        if IS_WIN:
+            inno_setup(app, dist, ver, build)
+        elif IS_MAC:
+            print("만듦:", dmg(app, dist, ver))
+    else:
+        tag = {"Windows": "windows-x64", "Darwin": "macos-" + platform.machine()}.get(platform.system(), platform.system().lower())
+        shutil.make_archive(str(dist / f"{NAME}-{ver}-{tag}"), "zip", dist, app.name)
+    print("완료:", app)
+
+
+if __name__ == "__main__":
+    main()

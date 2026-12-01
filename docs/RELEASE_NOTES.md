@@ -1,0 +1,41 @@
+A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 360° photos/videos and raw 360 camera footage. Your files never leave your computer.
+
+## Download
+
+| OS | File |
+|---|---|
+| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.3.3.exe` — installs into your user folder, no administrator rights needed |
+| macOS (Apple Silicon) | `HSpatialStudio-0.3.3-macos-arm64.dmg` — drag the app into the Applications folder |
+
+COLMAP and Brush are included, so it works right after installation. With an NVIDIA graphics card, processing runs on the GPU.
+The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
+
+The programs are not code-signed yet, so a warning appears the first time. Once allowed, the program opens normally from then on.
+
+**Windows**
+- "Windows protected your PC" → **More info** → **Run anyway**
+- If Windows 11 Smart App Control is on, unsigned programs cannot run. You can turn it off under Windows Security › App & browser control › Smart App Control. Company PCs may block it by policy.
+
+**macOS** (from macOS 15, "right-click → Open" no longer works)
+1. Open the DMG and drag H-Spatial Studio into Applications.
+2. Open the app once. When the "cannot be opened" notice appears, click **Done**.
+3. Go to **System Settings › Privacy & Security**, click **"Open Anyway"** near the bottom, then open the app again and enter your password.
+
+## What's new in 0.3.3
+
+- Maintenance release with the same features as 0.3.2.
+
+## Features
+
+- Photo folder → 3DGS. With GPS, the result is levelled, scaled to real size and placed on the map automatically.
+- The sharpest frames are extracted from videos (MP4 · MOV). DJI videos are placed on the map from their embedded flight record.
+- 360° photos/videos (equirectangular 2:1) and raw 360 camera videos (.insv · .OSV).
+- Built-in 3D viewer (keyboard and mouse), and "View in H-Space" for more tools on the web.
+- Map folder (`tiles`) for H-Spatial — drop it onto the map and it lands in place.
+- Windows: per-browser setting to use the discrete graphics card for the web (H-Spatial · H-Space).
+
+## Included third-party software
+
+COLMAP 4.2.1 (BSD-3-Clause) · Brush (Apache-2.0, official source + Harang Drone changes) · PyAV/FFmpeg (BSD / LGPL) · three.js · Spark (MIT). See THIRD_PARTY.md in the installation folder for details.
+
+Contact: https://harangdrone.com

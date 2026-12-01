@@ -1,0 +1,42 @@
+# H-Spatial Studio
+
+Create **3DGS from photos, videos and 360° photos/videos** on your own computer. Your files never leave your computer.
+
+## How to use
+
+1. Start **H-Spatial Studio**. The program window opens: processing settings on the left, 3D viewer on the right.
+   Switch the interface between English and Korean with the **EN / 한국어** buttons at the top (remembered for next time).
+2. Add photos/videos: **drop folders or files** onto the box at the top left, or use **Select folder** / **Select files** (several allowed).
+   Photos (10 or more), videos (MP4 · MOV) and 360° photos/videos (equirectangular 2:1) can be mixed.
+   - New inputs also reset the site name and output folder. If the output folder is left empty, the path shown as `Auto:` is used (`<name>_3dgs` next to the input).
+   - Videos: the sharpest frame of each interval is taken. The interval is automatic, or you can set it.
+   - DJI drone videos are placed on the map using the flight record inside the video (or the SRT subtitle file).
+   - Raw 360 camera videos (DJI .OSV · Insta360 .insv) can be used as they are — the lens images are used directly, without stitching.
+     - In that case only the raw videos are used.
+     - The camera's motion sensor levels the result, whichever way the lenses face (front/back or up/down).
+     - Raw 360 photos (.insp) must first be exported as "360 photo" from the camera app.
+3. Enter a site name, choose a quality (Fast · Normal · High quality) and click **Create 3DGS**.
+4. When it finishes, the result appears in the viewer on the right.
+   - Viewer controls: W A S D move · Q E down/up · arrows look around · Shift faster · [ ] speed · R home view · mouse orbit/pan/zoom
+   - **View in H-Space**: more tools such as measuring and the drone simulator in H-Space on harangdrone.com (while the program is running)
+   - **H-Spatial map**: drop the `tiles` folder from the result folder onto the map to place it at its GPS position
+   - Result folder: `model.ply`, `tiles/`, `align.json`, `log.txt`, `timing.json` (time per step), `work/` (intermediate files)
+5. To open earlier results, **drop a result folder or a model.ply / .spz file** onto the viewer, or use "Open result folder" / "Open result file".
+
+## Processing steps
+
+| Step | What happens |
+|---|---|
+| Prepare photos & videos | Photos resized (EXIF/GPS kept), video frames extracted (with positions), 360° images split into 12 views |
+| Find features | COLMAP (on the GPU with an NVIDIA graphics card) |
+| Match photos | With GPS: nearby photos only. Otherwise all pairs (up to 400 photos) or in capture order |
+| Camera poses | GPS-assisted solving first; results are checked and another method is tried if they fall short |
+| Undistort | COLMAP |
+| 3DGS training | Brush |
+| Orientation & map position | Levelling, GPS position and real-world scale, cleanup, map tiles |
+
+## Using the discrete GPU for the web
+
+On Windows PCs with both integrated and discrete graphics, browsers may draw 3D on the integrated GPU, which makes H-Spatial and H-Space slow.
+Under "Use the discrete GPU for the web" at the bottom of the program, set your browser to **High performance**, then restart the browser.
+This is the same setting as Windows "Settings › System › Display › Graphics".

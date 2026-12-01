@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H-Spatial Studio Viewer</title>
+<style>
+:root{--bg0:#050608;--bg1:rgba(12,14,18,.86);--line:rgba(255,255,255,.1);--line2:rgba(255,255,255,.16);--t1:#e8edf2;--t2:#a3adb8;--t3:#6b7480;
+--ac:#22d3ee;--acs:rgba(34,211,238,.14);--font:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--bg0);color:var(--t1);font-family:var(--font);font-size:13px}
+canvas{display:block;width:100%;height:100%;outline:none}
+.bar{position:fixed;left:12px;top:12px;display:flex;gap:8px;align-items:center;padding:6px 8px 6px 12px;background:var(--bg1);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(8px)}
+.bar b{font-weight:700}.bar span{color:var(--t2);font-size:12px}
+button{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--t1);padding:6px 10px;display:inline-flex;align-items:center;gap:6px}
+button:hover{background:rgba(255,255,255,.1)}button.on{border-color:var(--ac);background:var(--acs)}
+.keys{position:fixed;right:12px;bottom:12px;padding:10px 12px;background:var(--bg1);border:1px solid var(--line);border-radius:10px;color:var(--t2);font-size:12px;line-height:1.75}
+.keys kbd{display:inline-block;min-width:20px;padding:0 5px;margin-right:2px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:4px;color:var(--t1);text-align:center;font:11px/18px ui-monospace,Menlo,Consolas,monospace}
+.keys.hide{display:none}
+.center{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--t2);pointer-events:none}
+.prog{width:240px;height:4px;background:rgba(255,255,255,.08);border-radius:9px;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--ac)}
+.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);padding:6px 12px;background:var(--bg1);border:1px solid var(--line);border-radius:8px;color:var(--t1);opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+svg{width:15px;height:15px}
+</style>
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","@sparkjsdev/spark":"./vendor/spark.module.js"}}
+</script>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<div class="bar">
+  <b id="title">3DGS</b><span id="info"></span>
+  <button id="bReset" title="처음 시점 (R)" data-en="Home view" data-en-title="Home view (R)">처음 시점</button>
+  <button id="bKeys" class="on" title="조작법 (H)" data-en="Controls" data-en-title="Controls (H)">조작법</button>
+  <button id="bWeb" title="웹 H-Space 에서 측정·시뮬레이터 등 더 많은 기능" data-en="View in H-Space" data-en-title="More tools (measuring, simulator …) in H-Space on the web">H-Space에서 보기</button>
+</div>
+<div class="keys" id="keys">
+  <div data-en="&lt;kbd&gt;W&lt;/kbd&gt;&lt;kbd&gt;A&lt;/kbd&gt;&lt;kbd&gt;S&lt;/kbd&gt;&lt;kbd&gt;D&lt;/kbd&gt; forward · left · back · right &amp;nbsp; &lt;kbd&gt;Q&lt;/kbd&gt;&lt;kbd&gt;E&lt;/kbd&gt; down · up"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 앞·왼쪽·뒤·오른쪽 &nbsp; <kbd>Q</kbd><kbd>E</kbd> 아래·위</div>
+  <div data-en="&lt;kbd&gt;←&lt;/kbd&gt;&lt;kbd&gt;→&lt;/kbd&gt;&lt;kbd&gt;↑&lt;/kbd&gt;&lt;kbd&gt;↓&lt;/kbd&gt; look around &amp;nbsp; &lt;kbd&gt;Shift&lt;/kbd&gt; faster"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 고개 돌리기 &nbsp; <kbd>Shift</kbd> 빠르게</div>
+  <div data-en="&lt;kbd&gt;[&lt;/kbd&gt;&lt;kbd&gt;]&lt;/kbd&gt; move speed &amp;nbsp; &lt;kbd&gt;R&lt;/kbd&gt; home view &amp;nbsp; &lt;kbd&gt;H&lt;/kbd&gt; hide controls"><kbd>[</kbd><kbd>]</kbd> 이동 속도 &nbsp; <kbd>R</kbd> 처음 시점 &nbsp; <kbd>H</kbd> 조작법 숨기기</div>
+  <div data-en="Mouse: left-drag orbit · right-drag pan · wheel zoom">마우스: 왼쪽 끌기 돌리기 · 오른쪽 끌기 옮기기 · 휠 확대</div>
+</div>
+<div class="center" id="loading"><div id="loadText" data-en="Loading">불러오는 중</div><div class="prog"><i id="loadBar"></i></div></div>
+<div class="toast" id="toast"></div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+
+const q = new URLSearchParams(location.search);
+const EN = (q.get("lang") || document.documentElement.lang) === "en";      // 영문판 · 한글판
+const T = (ko, en) => EN ? en : ko;
+if (EN) {
+  document.documentElement.lang = "en";
+  document.querySelectorAll("[data-en]").forEach(el => { el.innerHTML = el.dataset.en; });
+  document.querySelectorAll("[data-en-title]").forEach(el => { el.title = el.dataset.enTitle; });
+}
+const src = q.get("src") || "/result/model.ply";
+const alignUrl = q.get("align") || src.replace(/[^/]*$/, "align.json");
+document.getElementById("title").textContent = q.get("name") || "3DGS";
+
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050608);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 20000);
+const spark = new SparkRenderer({ renderer });
+scene.add(spark);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true;
+window.hdViewer = { camera, controls };     // 점검용(시점 직접 지정)
+
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+
+const toastEl = document.getElementById("toast"); let toastT;
+function toast(t) { toastEl.textContent = t; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 1300); }
+
+// ── 모델 (H-Spatial Studio 결과 PLY 는 아래 = +Y → X 축 180° 돌려 바로 세움, H-Space 기본값과 같음) ──
+let home = null, scale = 10, splat = null;
+const embed = q.get("embed") === "1";
+const fromBytes = src.startsWith("bytes:");          // 브라우저로 연 Studio 에서 끌어다 놓은 파일(경로 없음) → 부모 화면이 내용을 보내 줌
+function load(opts) {
+  splat = new SplatMesh({ ...opts, onProgress: (e) => { if (e && e.total) document.getElementById("loadBar").style.width = (100 * e.loaded / e.total).toFixed(0) + "%"; } });
+  splat.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
+  scene.add(splat);
+  splat.initialized.then(async () => {
+    document.getElementById("loading").style.display = "none";
+    const n = splat.packedSplats ? splat.packedSplats.numSplats : splat.numSplats;
+    if (n) document.getElementById("info").textContent = (n / 1e6).toFixed(2) + T("백만 개", "M splats");
+    await initView();
+  }).catch((e) => { document.getElementById("loadText").textContent = T("불러오지 못했습니다: ", "Could not load: ") + (e && e.message || e); });
+}
+if (fromBytes) {
+  document.getElementById("bWeb").style.display = "none";
+  addEventListener("message", (e) => { if (e.data && e.data.type === "hd-bytes" && !splat) load({ fileBytes: new Uint8Array(e.data.buf), fileName: e.data.name }); });
+} else load({ url: src });
+// 뷰어 위로 바로 파일을 끌어오면 부모(Studio 화면)에 알려 덮개를 띄우게 함 — 놓은 파일은 부모가 받음
+addEventListener("dragenter", (e) => { e.preventDefault(); if (window.parent !== window) window.parent.postMessage({ type: "hd-dragenter" }, "*"); });
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => e.preventDefault());
+
+async function initView() {
+  let center, r, inside = null;
+  try {
+    if (fromBytes) throw 0;
+    const a = await (await fetch(alignUrl, { cache: "no-store" })).json();
+    const c = a.crop || {};
+    if (c.centerXZ && c.radiusCam) {
+      center = new THREE.Vector3(c.centerXZ[0], -(a.groundY ?? 0), -c.centerXZ[1]);
+      r = c.radiusCam;
+      // GPS 없는 촬영(손에 든 360 · 실내 등): 위에서 내려다보면 천장·하늘 잡티에 가려짐 → 촬영한 높이에서 수평으로 시작
+      if (a.mode === "gravity" && a.camHeightAboveGround != null)
+        inside = new THREE.Vector3(c.centerXZ[0], -((a.groundY ?? 0) - a.camHeightAboveGround), -c.centerXZ[1]);
+    }
+  } catch (e) { /* align.json 없음 → 모델 범위로 */ }
+  if (!center) {
+    const b = splat.getBoundingBox(true).clone().applyMatrix4(splat.matrixWorld);
+    center = b.getCenter(new THREE.Vector3()); r = Math.max(0.5, b.getSize(new THREE.Vector3()).length() / 3);
+  }
+  scale = r;
+  home = inside ? { pos: inside.clone(), target: inside.clone().add(new THREE.Vector3(0, 0, -Math.max(0.3, r * 0.25))) }
+    : { target: center.clone(), pos: center.clone().add(new THREE.Vector3(0, r * 0.9, r * 1.6)) };
+  camera.near = Math.max(0.01, r / 500); camera.far = r * 200; camera.updateProjectionMatrix();
+  resetView();
+}
+function resetView() { if (!home) return; camera.position.copy(home.pos); controls.target.copy(home.target); controls.update(); }
+
+
+// ── 키보드 비행 ──
+const SPEEDS = [0.05, 0.1, 0.25, 0.5, 1, 2, 4];
+let si = 4;
+const keys = new Set();
+const flyKey = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, KeyQ: 1, KeyE: 1, ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1 };
+addEventListener("keydown", (e) => {
+  if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+  if (flyKey[e.code]) { keys.add(e.code); e.preventDefault(); }
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.add("Shift");
+  if (e.code === "BracketLeft" || e.code === "Minus") { si = Math.max(0, si - 1); toast(T("이동 속도 " + SPEEDS[si] + "배", "Move speed ×" + SPEEDS[si])); }
+  if (e.code === "BracketRight" || e.code === "Equal") { si = Math.min(SPEEDS.length - 1, si + 1); toast(T("이동 속도 " + SPEEDS[si] + "배", "Move speed ×" + SPEEDS[si])); }
+  if (e.code === "KeyR") resetView();
+  if (e.code === "KeyH") toggleKeys();
+});
+addEventListener("keyup", (e) => { keys.delete(e.code); if (e.code.startsWith("Shift")) keys.delete("Shift"); });
+addEventListener("blur", () => keys.clear());
+
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), mv = new THREE.Vector3();
+function fly(dt) {
+  if (!keys.size) return;
+  const v = scale * 0.6 * SPEEDS[si] * (keys.has("Shift") ? 3 : 1) * dt;
+  camera.getWorldDirection(fwd); right.crossVectors(fwd, up).normalize();
+  mv.set(0, 0, 0);
+  if (keys.has("KeyW")) mv.add(fwd); if (keys.has("KeyS")) mv.sub(fwd);
+  if (keys.has("KeyD")) mv.add(right); if (keys.has("KeyA")) mv.sub(right);
+  if (keys.has("KeyE")) mv.add(up); if (keys.has("KeyQ")) mv.sub(up);
+  if (mv.lengthSq()) { mv.normalize().multiplyScalar(v); camera.position.add(mv); controls.target.add(mv); }
+  // 화살표: 제자리에서 고개 돌리기(목표점을 카메라 둘레로 돌림)
+  const yaw = (keys.has("ArrowLeft") ? 1 : 0) - (keys.has("ArrowRight") ? 1 : 0);
+  const pitch = (keys.has("ArrowUp") ? 1 : 0) - (keys.has("ArrowDown") ? 1 : 0);
+  if (yaw || pitch) {
+    const off = controls.target.clone().sub(camera.position);
+    off.applyAxisAngle(up, yaw * 1.4 * dt);
+    const ax = new THREE.Vector3().crossVectors(off, up).normalize();
+    const next = off.clone().applyAxisAngle(ax, pitch * 1.0 * dt);
+    if (Math.abs(next.clone().normalize().y) < 0.98) off.copy(next);
+    controls.target.copy(camera.position).add(off);
+  }
+}
+
+function toggleKeys() { const k = document.getElementById("keys"); k.classList.toggle("hide"); document.getElementById("bKeys").classList.toggle("on", !k.classList.contains("hide")); }
+document.getElementById("bKeys").onclick = toggleKeys;
+document.getElementById("bReset").onclick = resetView;
+document.getElementById("bWeb").onclick = () => {
+  const url = "https://harangdrone.com/h-space.html?model=" + encodeURIComponent(location.origin + src);
+  if (window.parent && window.parent !== window) window.parent.postMessage({ type: "hd-open-web", url }, "*"); else window.open(url, "_blank");
+};
+if (!embed) canvas.focus();           // Studio 안에 들어갈 때는 왼쪽 입력 칸의 포커스를 빼앗지 않음
+canvas.addEventListener("pointerdown", () => canvas.focus());
+
+let last = performance.now();
+renderer.setAnimationLoop((t) => {
+  const dt = Math.min(0.1, (t - last) / 1000); last = t;
+  fly(dt);
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
