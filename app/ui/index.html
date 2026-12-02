@@ -187,7 +187,7 @@ async function init() {
   presets = s.presets; steps = s.steps;
   if (EN) { Object.entries(presets).forEach(([k, p]) => p.label = PRESET_EN[k] || p.label); steps = steps.map(([k, t]) => [k, STEP_EN[k] || t]); }
   $("presets").innerHTML = Object.entries(presets).map(([k, p]) =>
-    `<label title="${T(`긴 변 ${p.max_size}px · 학습 ${p.steps.toLocaleString()}회 · 영상 1개당 약 ${p.frames}장`, `Long side ${p.max_size}px · ${p.steps.toLocaleString()} training steps · about ${p.frames} frames per video`)}"><input type="radio" name="preset" value="${k}" ${k === "normal" ? "checked" : ""}><b>${p.label}</b><small>${T(`학습 ${p.steps.toLocaleString()}회`, `${p.steps.toLocaleString()} steps`)}<br>${p.splats ? T("최대 " + (p.splats / 10000).toLocaleString() + "만 개", "max " + (p.splats / 1e6).toLocaleString() + "M splats") : T("개수 제한 없음", "no splat limit")}</small></label>`).join("");
+    `<label title="${T(`${p.max_size ? "긴 변 " + p.max_size + "px" : "원본 해상도"} · 학습 ${p.steps.toLocaleString()}회 · 영상 1개당 약 ${p.frames}장`, `${p.max_size ? "Long side " + p.max_size + "px" : "Original resolution"} · ${p.steps.toLocaleString()} training steps · about ${p.frames} frames per video`)}"><input type="radio" name="preset" value="${k}" ${k === "normal" ? "checked" : ""}><b>${p.label}</b><small>${T(`학습 ${p.steps.toLocaleString()}회`, `${p.steps.toLocaleString()} steps`)}<br>${p.splats ? T("최대 " + (p.splats / 10000).toLocaleString() + "만 개", "max " + (p.splats / 1e6).toLocaleString() + "M splats") : T("개수 제한 없음", "no splat limit")}</small></label>`).join("");
   $("steps").innerHTML = steps.map(([k, t]) => `<li data-k="${k}"><span>${t}</span><em></em></li>`).join("");
   showEngines(s.engines);
   let keep = null;

@@ -40,9 +40,10 @@ EXPOSURE_SPREAD_ON = 1.0      # 스톱 — 이보다 노출이 퍼진 사진 묶
 PRESETS = {   # frames: 영상 1개에서 뽑을 프레임 수 목표(일반 · 360) · pano: 360 한 방향 사진 크기
     # splats: 가우시안 수 상한(None = Brush 기본, 사실상 제한 없음). 최신 Brush 는 제한이 없으면 v0.3 의 약 3배를 만들어
     # 느려지고 파일이 커짐 — 84만 개 제한 시 v0.3 대비 약 1.5배 빠르면서 PSNR 은 더 높음(HGC 181장 시험)
+    # max_size: 학습 사진 긴 변(px), 0 = 줄이지 않고 원본 해상도(보통·고품질 — 새 시점이 더 선명, 대신 학습이 느려짐)
     "fast":   dict(label="빠르게",  max_size=1280, steps=7000,  sh=1, frames=150, frames360=60,  pano=960,  fish=1920, splats=800_000),
-    "normal": dict(label="보통",    max_size=1600, steps=15000, sh=3, frames=250, frames360=100, pano=1280, fish=2560, splats=1_500_000),
-    "high":   dict(label="고품질",  max_size=2048, steps=30000, sh=3, frames=400, frames360=150, pano=1600, fish=3200, splats=None),
+    "normal": dict(label="보통",    max_size=0,    steps=15000, sh=3, frames=250, frames360=100, pano=1280, fish=2560, splats=1_500_000),
+    "high":   dict(label="고품질",  max_size=0,    steps=30000, sh=3, frames=400, frames360=150, pano=1600, fish=3200, splats=None),
 }
 
 STEPS = [("prep", "사진·영상 준비"), ("features", "특징점 찾기"), ("match", "사진끼리 맞추기"), ("mapper", "촬영 위치 계산"),
@@ -618,7 +619,7 @@ class Job:
         try:
             flags = brush_flags(brush)
             cmd = [brush, ds, "--total-train-iters" if "total-train-iters" in flags else "--total-steps", str(steps),
-                   "--sh-degree", str(P["sh"]), "--max-resolution", str(P["max_size"]),
+                   "--sh-degree", str(P["sh"]), "--max-resolution", str(P["max_size"] or 16384),
                    "--export-every", str(every), "--eval-every", str(steps * 10), "--export-path", train_dir,
                    "--export-name", "export_{iter}.ply"]
             if P.get("splats") and "max-splats" in flags:      # 단계별 가우시안 수 상한(속도·파일 크기)

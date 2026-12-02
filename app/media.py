@@ -414,7 +414,7 @@ def prep_photo(src: Path, dst: Path, max_size: int):
     if not exif:
         im = ImageOps.exif_transpose(im)
     im = im.convert("RGB")
-    if max(im.size) > max_size:
+    if max_size and max(im.size) > max_size:    # 0 = 원본 그대로
         im.thumbnail((max_size, max_size), Image.LANCZOS)
     save_jpeg(im, dst, exif=exif, xmp=xmp)
 
@@ -615,7 +615,7 @@ def _emit(best, track, last_gps, min_move_m):
 def resize_arr(arr: np.ndarray, max_size: int):
     from PIL import Image
     h, w = arr.shape[:2]
-    if max(w, h) <= max_size:
+    if not max_size or max(w, h) <= max_size:   # 0 = 원본 그대로
         return Image.fromarray(arr)
     s = max_size / max(w, h)
     return Image.fromarray(arr).resize((max(1, round(w * s)), max(1, round(h * s))), Image.LANCZOS)
