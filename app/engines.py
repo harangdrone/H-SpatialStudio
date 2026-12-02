@@ -90,9 +90,9 @@ def has_nvidia() -> bool:
 
 # ── 처음 실행 때 엔진 내려받기 ──
 # COLMAP: 공식 배포판 그대로. Brush: 하랑드론 포크(H-Spatial-Brush, Apache-2.0) 릴리스 —
-# upstream 고정 커밋 + 사진별 밝기·색 보정. 버전은 BRUSH_TAG 하나로 관리(포크 저장소 CHANGES.md 참고).
+# upstream 고정 커밋 + 사진별 밝기·색 보정 + 3D 필터 중복 수정·화면 크기 분할 0.3(dev.2). 버전은 BRUSH_TAG 하나로 관리(포크 저장소 CHANGES.md 참고).
 COLMAP_TAG = "4.2.1"
-BRUSH_REPO, BRUSH_TAG = "harangdrone/H-Spatial-Brush", "hs-v1.0.0-dev.1"
+BRUSH_REPO, BRUSH_TAG = "harangdrone/H-Spatial-Brush", "hs-v1.0.0-dev.2"
 
 
 def engine_assets():
