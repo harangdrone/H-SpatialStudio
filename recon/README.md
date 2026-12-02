@@ -39,6 +39,10 @@ python hd_finish.py <COLMAP sparse/0> <Brush 결과.ply> <출력 폴더> --photo
 - 3D Tiles 1.1 `tileset.json` + glTF `KHR_gaussian_splatting`(Khronos 비준) + `KHR_gaussian_splatting_compression_spz_2`
 - SPZ v2(Niantic 공개 형식, MIT) 로 압축 — PLY 대비 약 1/9 (204만 개 · SH 3차 → 47 MB)
 - Cesium 1.147 은 SPZ 압축이 있어야 3DGS 로 인식함(압축 없는 확장은 일반 점으로 처리해 오류)
+- 위치로 나눈 단계형 타일(`refine: REPLACE`): `t.glb` 전체 미리보기 → `t0.glb`·`t01.glb` … 아래로 갈수록 자세히, 맨 아래 타일들의 합 = 원본 전체.
+  타일당 최대 30만 개(`--tile-max`). Cesium 은 SPZ 한 파일을 약 1.6 GB 안에서 풀기 때문에 300만 개 넘는 장면을 한 파일로 두면 안 보임
+- 위 단계 타일은 크고 불투명한 가우시안 위주로 1/4 만 뽑은 묶음, `geometricError` = 그 묶음의 평균 간격 × 4
+- 모든 타일의 SH 차수가 같아야 함(Cesium 이 화면의 타일을 한 묶음으로 합쳐 그림). `--max-sh 0~3` 으로 낮출 수 있음(기본 3)
 - `asset.extras.hdGeoref` = { lat, lon, groundUp, splats, shDegree, name }
 - H-Spatial(Cesium 1.147) 알려진 문제: 고르기(pick) 계산이 3DGS 타일에 닿으면 셰이더 오류로 렌더링이 멈춤 →
   `hd-gis-local.js` 의 `guardSplatPick` 이 그 순간만 3DGS 를 감춤 (빈 Cesium 페이지에서도 재현되는 Cesium 쪽 문제)

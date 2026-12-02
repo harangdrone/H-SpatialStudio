@@ -34,7 +34,7 @@ def finish(sparse: Path, ply: Path, out: Path, photos: Path | None = None, name:
     info = None
     if j["mode"] == "gps":
         info = export(out / "model.ply", out / "align.json", out / "tiles", name=name)
-        log(tr(f"[완료] H-Spatial 지도용 {out / 'tiles'} (가우시안 {info['count']:,}개, {info['bytes'] / 1e6:.0f} MB)", f"[done] for the H-Spatial map: {out / 'tiles'} ({info['count']:,} Gaussians, {info['bytes'] / 1e6:.0f} MB)"))
+        log(tr(f"[완료] H-Spatial 지도용 {out / 'tiles'} (가우시안 {info['count']:,}개, 타일 {info['tiles']}개, {info['bytes'] / 1e6:.0f} MB)", f"[done] for the H-Spatial map: {out / 'tiles'} ({info['count']:,} Gaussians, {info['tiles']} tiles, {info['bytes'] / 1e6:.0f} MB)"))
     else:
         log(tr("[안내] 사진에 GPS 가 없어 지도용 폴더는 만들지 않았습니다 (H-Space 에서 보기)", "[note] no GPS in the photos, so no map folder was made (view it in H-Space)"))
     return j, info
