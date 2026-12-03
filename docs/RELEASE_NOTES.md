@@ -4,8 +4,8 @@ A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 3
 
 | OS | File |
 |---|---|
-| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.4.0-beta.1.exe` — installs into your user folder, no administrator rights needed |
-| macOS (Apple Silicon) | `HSpatialStudio-0.4.0-beta.1-macos-arm64.dmg` — drag the app into the Applications folder |
+| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.4.0.exe` — installs into your user folder, no administrator rights needed |
+| macOS (Apple Silicon) | `HSpatialStudio-0.4.0-macos-arm64.dmg` — drag the app into the Applications folder |
 
 COLMAP and Brush are included, so it works right after installation. With an NVIDIA graphics card, processing runs on the GPU.
 The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
@@ -21,12 +21,10 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 2. Open the app once. When the "cannot be opened" notice appears, click **Done**.
 3. Go to **System Settings › Privacy & Security**, click **"Open Anyway"** near the bottom, then open the app again and enter your password.
 
-## What's new in 0.4.0-beta.1 (pre-release)
-
-This is a pre-release for testing. The latest stable version is still 0.3.3.
+## What's new in 0.4.0
 
 - **Sharper results from new viewpoints.** The Brush engine is updated to hs-v1.0.0-dev.2: a fix stops splats from growing and fading during training, and oversized splats are split earlier. Haze and blurry patches seen when the camera moves away from the photo positions are much reduced.
-- **Normal and High now train at the original photo resolution** (Fast still uses 1280 px). Results are more detailed, but training takes considerably longer, especially without an NVIDIA graphics card.
+- **Normal and High now train at the original photo resolution** (Fast still uses 1280 px). Results are more detailed, but training takes longer: High on 113 photos (12 MP) takes about an hour on a PC with an NVIDIA graphics card, and much longer without one.
 
 ## Features
 
