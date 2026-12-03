@@ -4,8 +4,8 @@ A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 3
 
 | OS | File |
 |---|---|
-| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.4.0.exe` — installs into your user folder, no administrator rights needed |
-| macOS (Apple Silicon) | `HSpatialStudio-0.4.0-macos-arm64.dmg` — drag the app into the Applications folder |
+| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.4.1.exe` — installs into your user folder, no administrator rights needed |
+| macOS (Apple Silicon) | `HSpatialStudio-0.4.1-macos-arm64.dmg` — drag the app into the Applications folder |
 
 COLMAP and Brush are included, so it works right after installation. With an NVIDIA graphics card, processing runs on the GPU.
 The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
@@ -20,6 +20,11 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 1. Open the DMG and drag H-Spatial Studio into Applications.
 2. Open the app once. When the "cannot be opened" notice appears, click **Done**.
 3. Go to **System Settings › Privacy & Security**, click **"Open Anyway"** near the bottom, then open the app again and enter your password.
+
+## What's new in 0.4.1
+
+- **Progress while calculating camera positions.** The "Camera poses" step now shows how many photos have been placed (e.g. 420/1200) and moves the progress bar. Large sets used to sit at the same percentage for a long time with no sign of activity.
+- **Projects on external drives (macOS).** Fixed a failure at the Undistort step when the project folder is on an exFAT drive, caused by hidden "._" files that macOS creates there.
 
 ## What's new in 0.4.0
 
