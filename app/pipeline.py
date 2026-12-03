@@ -575,6 +575,8 @@ class Job:
                       "--output_type", "COLMAP"], env=env)
             s0.mkdir(parents=True, exist_ok=True)
             for f in (ds / "sparse").glob("*.bin"):
+                if f.name.startswith("._"):                # 외장 드라이브(exFAT)에서 macOS 가 만드는 짝 파일
+                    continue
                 shutil.move(str(f), s0 / f.name)
         self.end("undistort")
 

@@ -192,7 +192,7 @@ def find_result(path: str):
         for name in ("model.ply", "model.spz"):
             if (p / name).is_file():
                 return p, name
-        cands = [f for f in p.iterdir() if f.is_file() and f.suffix.lower() in RESULT_EXT]
+        cands = [f for f in p.iterdir() if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in RESULT_EXT]
         if cands:
             f = max(cands, key=lambda f: f.stat().st_size)
             return p, f.name
