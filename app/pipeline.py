@@ -523,8 +523,24 @@ class Job:
                 extra = (["--GlobalMapper.refine_sensor_from_rig", "0", "--GlobalMapper.ba_refine_focal_length", "0",
                           "--GlobalMapper.ba_refine_extra_params", "0"] if mapper == "global_mapper" else
                          ["--Mapper.ba_refine_sensor_from_rig", "0", "--Mapper.ba_refine_focal_length", "0", "--Mapper.ba_refine_extra_params", "0"])
+            # 진행률: COLMAP 이 사진을 붙일 때마다 내는 'Registering image #12 (num_reg_frames=340)'(옛 형식 '(340)')를 셈
+            reg_seen = {"n": 0, "logged": 0}
+            share = 1 / max(len(order), 1)
+
+            def map_watch(line, i=i):
+                m = re.search(r"Registering image #\d+ \((?:num_reg_\w+=)?(\d+)\)", line)
+                if not m:
+                    return
+                n = int(m.group(1))
+                reg_seen["n"] = max(reg_seen["n"], n)
+                self.step_frac = min(i * share + share * reg_seen["n"] / max(n_img, 1), 0.99)
+                step = max(10, n_img // 20)                    # 약 5% 마다 한 줄
+                if reg_seen["n"] - reg_seen["logged"] >= step:
+                    reg_seen["logged"] = reg_seen["n"]
+                    self.log(tr(f"   위치 계산 {reg_seen['n']}/{n_img}장", f"   posed {reg_seen['n']}/{n_img} images"))
             try:
-                self.run([colmap, mapper, "--database_path", db, "--image_path", img, "--output_path", sp, *extra], env=env)
+                self.run([colmap, mapper, "--database_path", db, "--image_path", img, "--output_path", sp, *extra], env=env,
+                         watch=map_watch)
             except RuntimeError as e:
                 self.log(tr(f"   {mapper} 실패 ({e})", f"   {mapper} failed ({e})"))
                 continue
