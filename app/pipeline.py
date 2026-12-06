@@ -38,7 +38,7 @@ from media import IMG_EXT, VID_EXT  # noqa: E402,F401  (studio.py 에서 씀)
 EXPOSURE_SPREAD_ON = 1.0      # 스톱 — 이보다 노출이 퍼진 사진 묶음이면 사진별 밝기 보정 (HGC 드론 0.6스톱: 효과 없음)
 # 그래픽 메모리 1 GB 당 가우시안 수 상한(학습 사진 20메가화소 기준). 교량 621장(23메가화소)을 RTX 4080 노트북(12 GB)에서
 # 상한 없이 학습하면 약 490만 개를 넘긴 1만 회 무렵 장치 오류로 멈춤 → 12 GB 에서 약 400만 개. 사진이 더 크면 √(20/화소) 만큼 줄임
-SPLATS_PER_GB = 330_000
+SPLATS_PER_GB = 400_000
 
 
 def auto_splat_cap(train_mp: float, log=None) -> int | None:
