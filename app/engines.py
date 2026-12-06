@@ -88,6 +88,26 @@ def has_nvidia() -> bool:
     return bool(shutil.which("nvidia-smi")) or Path(r"C:\Windows\System32\nvidia-smi.exe").exists()
 
 
+def gpu_memory_gb() -> float | None:
+    """학습에 쓸 수 있는 그래픽 메모리(GB). NVIDIA 는 nvidia-smi 의 전체 메모리, 맥은 통합 메모리의 65%
+    (Metal 이 한 프로그램에 허용하는 작업 크기 권장값 근처, 가정값). 모르면 None."""
+    import subprocess
+    try:
+        if sys.platform == "darwin":
+            r = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=10)
+            return int(r.stdout.strip()) / 1024 ** 3 * 0.65
+        smi = shutil.which("nvidia-smi") or (r"C:\Windows\System32\nvidia-smi.exe" if IS_WIN else None)
+        if smi and Path(smi).exists():
+            r = subprocess.run([smi, "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                               timeout=20, **({"creationflags": subprocess.CREATE_NO_WINDOW} if IS_WIN else {}))
+            vals = [float(x) for x in r.stdout.split() if x.replace(".", "", 1).isdigit()]
+            if vals:
+                return max(vals) / 1024
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 # ── 처음 실행 때 엔진 내려받기 ──
 # COLMAP: 공식 배포판 그대로. Brush: 하랑드론 포크(H-Spatial-Brush, Apache-2.0) 릴리스 —
 # upstream 고정 커밋 + 사진별 밝기·색 보정 + 3D 필터 중복 수정·화면 크기 분할 0.3(dev.2) + 큰 사진 노출 보정 장치 손실 수정(dev.3). 버전은 BRUSH_TAG 하나로 관리(포크 저장소 CHANGES.md 참고).

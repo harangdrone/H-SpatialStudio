@@ -4,8 +4,8 @@ A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 3
 
 | OS | File |
 |---|---|
-| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.4.2.exe` — installs into your user folder, no administrator rights needed |
-| macOS (Apple Silicon) | `HSpatialStudio-0.4.2-macos-arm64.dmg` — drag the app into the Applications folder |
+| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.4.3.exe` — installs into your user folder, no administrator rights needed |
+| macOS (Apple Silicon) | `HSpatialStudio-0.4.3-macos-arm64.dmg` — drag the app into the Applications folder |
 
 COLMAP and Brush are included, so it works right after installation. With an NVIDIA graphics card, processing runs on the GPU.
 The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
@@ -20,6 +20,14 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 1. Open the DMG and drag H-Spatial Studio into Applications.
 2. Open the app once. When the "cannot be opened" notice appears, click **Done**.
 3. Go to **System Settings › Privacy & Security**, click **"Open Anyway"** near the bottom, then open the app again and enter your password.
+
+## What's new in 0.4.3
+
+- **High quality no longer stops part-way on large sets.** The number of splats is now capped from your graphics memory and photo size (about 4 million on a 12 GB GPU with 20 MP photos). Before, a 621-photo bridge set at High stopped at 9,000 of 30,000 steps on a 12 GB laptop GPU.
+- **A stopped training is reported, not hidden.** If the engine stops early, Studio trains once more from the start with a lower cap. If that also stops, the job ends with an error instead of saving the unfinished model as the result.
+- **Much smaller result folders.** After a successful run, the photo copies, undistorted photos, feature database and training checkpoints are removed. The bridge set's work folder drops from about 14 GB to under 100 MB. Failed runs keep everything for checking.
+- **Faster camera poses.** The full re-adjustment runs less often while photos are added. On the bridge set this halves the "Camera poses" step (28 → 14 min on a Mac) with the same result (614 of 621 photos, 0.07 m from GPS).
+- **Faster photo matching.** GPS photos are matched with their 25 nearest neighbours instead of 40.
 
 ## What's new in 0.4.2
 

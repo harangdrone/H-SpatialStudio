@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from engines import IS_WIN, brush_flags, colmap_env, find_brush, find_colmap, has_nvidia
+from engines import IS_WIN, brush_flags, colmap_env, find_brush, find_colmap, gpu_memory_gb, has_nvidia
 
 HERE = Path(__file__).resolve().parent
 for cand in (HERE / "recon", HERE.parent / "recon"):
@@ -36,6 +36,37 @@ import media  # noqa: E402
 from media import IMG_EXT, VID_EXT  # noqa: E402,F401  (studio.py 에서 씀)
 
 EXPOSURE_SPREAD_ON = 1.0      # 스톱 — 이보다 노출이 퍼진 사진 묶음이면 사진별 밝기 보정 (HGC 드론 0.6스톱: 효과 없음)
+# 그래픽 메모리 1 GB 당 가우시안 수 상한(학습 사진 20메가화소 기준). 교량 621장(23메가화소)을 RTX 4080 노트북(12 GB)에서
+# 상한 없이 학습하면 약 490만 개를 넘긴 1만 회 무렵 장치 오류로 멈춤 → 12 GB 에서 약 400만 개. 사진이 더 크면 √(20/화소) 만큼 줄임
+SPLATS_PER_GB = 330_000
+
+
+def auto_splat_cap(train_mp: float, log=None) -> int | None:
+    """그래픽 메모리와 학습 사진 크기로 정하는 가우시안 수 상한. 메모리를 모르면 None."""
+    gb = gpu_memory_gb()
+    if not gb:
+        return None
+    cap = SPLATS_PER_GB * gb * min(1.0, (20.0 / max(train_mp, 1.0)) ** 0.5)
+    cap = int(min(max(cap, 1_000_000), 8_000_000) // 100_000 * 100_000)
+    if log:
+        log(tr(f"   그래픽 메모리 {gb:.0f} GB · 학습 사진 {train_mp:.0f}메가화소 → 가우시안 최대 {cap / 1e6:.1f}백만 개",
+               f"   GPU memory {gb:.0f} GB · training photos {train_mp:.0f} MP → at most {cap / 1e6:.1f} million splats"))
+    return cap
+
+
+def ply_count(path: Path) -> int | None:
+    """PLY 머리말의 점(가우시안) 수."""
+    try:
+        with open(path, "rb") as f:
+            for _ in range(60):
+                line = f.readline()
+                if line.startswith(b"element vertex"):
+                    return int(line.split()[-1])
+                if line.startswith(b"end_header") or not line:
+                    break
+    except (OSError, ValueError):
+        pass
+    return None
 
 PRESETS = {   # frames: 영상 1개에서 뽑을 프레임 수 목표(일반 · 360) · pano: 360 한 방향 사진 크기
     # splats: 가우시안 수 상한(None = Brush 기본, 사실상 제한 없음). 최신 Brush 는 제한이 없으면 v0.3 의 약 3배를 만들어
@@ -483,9 +514,10 @@ class Job:
         mgpu = [] if self._gpu else ["--FeatureMatching.use_gpu", "0"]
         rig = ["--FeatureMatching.rig_verification", "1", "--FeatureMatching.skip_image_pairs_in_same_frame", "1"] if has_pano else []
         if use_gps:
+            # 일반 사진은 가까운 25장 — 40장일 때 교량 621장 맞추기 132초, 다른 프로그램은 장당 약 20쌍으로 97% 등록
             self.log(tr("   GPS 로 가까운 사진끼리만 맞춥니다", "   Matching only nearby photos using GPS"))
             cmd = [colmap, "spatial_matcher", "--database_path", db,
-                   "--SpatialMatching.max_num_neighbors", "120" if has_pano else "80" if prep["fish"] else "40",
+                   "--SpatialMatching.max_num_neighbors", "120" if has_pano else "80" if prep["fish"] else "25",
                    "--SpatialMatching.max_distance", "1000"]
         elif n_img <= 400 and not prep["video"] and not has_pano:
             cmd = [colmap, "exhaustive_matcher", "--database_path", db]
@@ -502,7 +534,8 @@ class Job:
 
         # 4 위치 계산
         self.begin("mapper")
-        # GPS 사진: GPS 를 함께 쓰는 pose_prior_mapper 가 가장 안정적 (global_mapper 는 실행마다 결과가 달라 가끔 찌그러짐)
+        # GPS 사진: GPS 를 함께 쓰는 pose_prior_mapper 가 가장 안정적 (global_mapper 는 실행마다 결과가 달라 가끔 찌그러짐 —
+        # 2026-12-06 교량 621장: global_mapper 는 621장을 붙였지만 GPS 와 46 m 어긋나 점검 탈락)
         # 결과를 '위치 계산된 사진 수 + GPS 와 어긋난 정도'로 점검하고, 기준에 못 미치면 다음 방식으로 다시 계산해 가장 좋은 것을 씀
         from hd_colmap import read_images
         order = ["pose_prior_mapper", "global_mapper", "mapper"] if use_gps else ["global_mapper", "mapper"]
@@ -523,6 +556,11 @@ class Job:
                 extra = (["--GlobalMapper.refine_sensor_from_rig", "0", "--GlobalMapper.ba_refine_focal_length", "0",
                           "--GlobalMapper.ba_refine_extra_params", "0"] if mapper == "global_mapper" else
                          ["--Mapper.ba_refine_sensor_from_rig", "0", "--Mapper.ba_refine_focal_length", "0", "--Mapper.ba_refine_extra_params", "0"])
+            if mapper != "global_mapper":
+                # 전체 다시 맞추기(전역 번들 조정)를 사진이 40% 늘 때마다·최대 2번 다듬기로 (기본 10%·5번)
+                # 교량 621장(맥): 28.4분 → 14.1분, 614장·GPS 어긋남 0.069 → 0.071 m 로 같음
+                extra += ["--Mapper.ba_global_frames_ratio", "1.4", "--Mapper.ba_global_points_ratio", "1.4",
+                          "--Mapper.ba_global_max_refinements", "2"]
             # 진행률: COLMAP 이 사진을 붙일 때마다 내는 'Registering image #12 (num_reg_frames=340)'(옛 형식 '(340)')를 셈
             reg_seen = {"n": 0, "logged": 0}
             share = 1 / max(len(order), 1)
@@ -605,12 +643,12 @@ class Job:
         import os
         steps = int(os.environ.get("HD_STUDIO_STEPS") or P["steps"])   # 시험용으로 학습 횟수만 줄일 때
         every = max(steps // 10, 500)
-        t_train = time.time()
-        stop_watch = threading.Event()
+        t0w = {"t": time.time()}
 
-        def watch_exports():
+        def watch_exports(stop_watch):
             # Brush 는 진행률을 출력하지 않음 → 중간 저장 파일(10% 마다)이 생긴 시각으로 남은 시간을 추정
             seen_at, files = {}, {}
+            t_train = t0w["t"]
             while not stop_watch.wait(2):
                 for f in train_dir.glob("export_*.ply"):          # Brush 는 export_0500.ply 처럼 0 을 붙임
                     m = re.match(r"export_(\d+)\.ply", f.name)
@@ -631,25 +669,65 @@ class Job:
                     self.step_frac = min(0.99, (time.time() - t_train) / (per_step * steps))
                 else:
                     self.step_frac = min(0.05, (time.time() - t_train) / 1200)
-        threading.Thread(target=watch_exports, daemon=True).start()
-        import os
         benv = dict(os.environ, RUST_LOG="warn")
+        flags = brush_flags(brush)
+        # 가우시안 수 상한: 프리셋 값과 그래픽 메모리로 정한 값 중 작은 것 (고품질은 프리셋 상한이 없어 메모리 기준만)
+        long_side = P["max_size"] or 16384
         try:
-            flags = brush_flags(brush)
+            cams = fisheye.read_cameras(s0 / "cameras.bin")
+            train_mp = max(min(1.0, long_side / max(c["w"], c["h"])) ** 2 * c["w"] * c["h"] for c in cams.values()) / 1e6
+        except Exception:  # noqa: BLE001
+            train_mp = 20.0
+        caps = [c for c in (P.get("splats"), auto_splat_cap(train_mp, log=self.log)) if c]
+        cap = min(caps) if caps else None
+
+        def it_of(f):
+            return int(re.findall(r"\d+", f.name)[-1])
+
+        def exports():
+            return sorted(train_dir.glob("export_*.ply"), key=it_of)
+
+        for attempt in (1, 2):
             cmd = [brush, ds, "--total-train-iters" if "total-train-iters" in flags else "--total-steps", str(steps),
-                   "--sh-degree", str(P["sh"]), "--max-resolution", str(P["max_size"] or 16384),
+                   "--sh-degree", str(P["sh"]), "--max-resolution", str(long_side),
                    "--export-every", str(every), "--eval-every", str(steps * 10), "--export-path", train_dir,
                    "--export-name", "export_{iter}.ply"]
-            if P.get("splats") and "max-splats" in flags:      # 단계별 가우시안 수 상한(속도·파일 크기)
-                cmd += ["--max-splats", str(P["splats"])]
+            if cap and "max-splats" in flags:                  # 가우시안 수 상한(그래픽 메모리·속도·파일 크기)
+                cmd += ["--max-splats", str(cap)]
             if prep.get("exposure") and "exposure-compensation" in flags:   # 하랑드론 빌드: 사진마다 다른 밝기·색 보정
                 cmd.append("--exposure-compensation")
-            self.run(cmd, env=benv, cwd=train_dir)               # Brush 가 만드는 target/autotune 캐시를 작업 폴더에
-        finally:
-            stop_watch.set()
-        cands = sorted(train_dir.glob("export_*.ply"), key=lambda f: int(re.findall(r"\d+", f.name)[-1]))
-        if not cands:
-            raise RuntimeError(tr("학습 결과 파일이 없습니다", "Training produced no output file"))
+            t0w["t"] = time.time()
+            stop_watch = threading.Event()
+            threading.Thread(target=watch_exports, args=(stop_watch,), daemon=True).start()
+            err = None
+            try:
+                self.run(cmd, env=benv, cwd=train_dir)           # Brush 가 만드는 target/autotune 캐시를 작업 폴더에
+            except RuntimeError as e:                            # 취소(Cancelled)는 그대로 올려 보냄
+                err = e
+            finally:
+                stop_watch.set()
+            cands = exports()
+            last_it = it_of(cands[-1]) if cands else 0
+            # Brush 는 그래픽 장치 오류가 나도 코드 0 으로 끝날 때가 있음 → 마지막 저장 반복 수로 끝까지 했는지 확인
+            if err is None and last_it >= steps:
+                break
+            n_last = ply_count(cands[-1]) if cands else None
+            self.log(tr(f"   학습이 {last_it:,}/{steps:,}회에서 멈췄습니다", f"   Training stopped at {last_it:,}/{steps:,} steps")
+                     + (f" ({err})" if err else "")
+                     + (tr(f" — 그때 가우시안 {n_last:,}개", f" — {n_last:,} splats at that point") if n_last else ""))
+            if attempt == 2 or not n_last or "max-splats" not in flags:
+                raise RuntimeError(tr(f"3DGS 학습이 {last_it:,}/{steps:,}회에서 멈췄습니다. 그래픽 메모리가 부족했을 수 있습니다 — "
+                                      "'빠르게'·'보통'으로 다시 하거나 사진 수를 줄여 주세요 (중간 결과는 work/train 에 있음)",
+                                      f"3DGS training stopped at {last_it:,}/{steps:,} steps, probably out of GPU memory — "
+                                      "try again with Fast or Normal, or with fewer photos (partial result in work/train)"))
+            # 한 번 더: 멈춘 때 가우시안 수의 70% 를 상한으로 처음부터 다시 학습 (중간 결과로 이어 하기는 엔진이 아직 못 함)
+            cap = max(500_000, int(min(n_last, cap or n_last) * 0.7) // 100_000 * 100_000)
+            self.log(tr(f"   가우시안 최대 {cap / 1e6:.1f}백만 개로 줄여 처음부터 다시 학습합니다",
+                         f"   Training again from the start with at most {cap / 1e6:.1f} million splats"))
+            for f in cands:
+                f.unlink(missing_ok=True)
+            self.step_frac = 0.0
+        cands = exports()
         final = cands[-1]                                  # 가장 마지막 반복의 저장 파일
         for f in cands[:-1]:                               # 학습이 끝나는 순간 남은 중간 저장 정리
             try:
@@ -663,4 +741,30 @@ class Job:
         j, info = finish(s0, final, self.out, img if use_gps else None, self.name, log=lambda m: self.log("   " + m), up=up)
         self.result = dict(model=str(self.out / "model.ply"), tiles=str(self.out / "tiles") if info else None,
                            mode=j["mode"], splats=info["count"] if info else None, georef=j.get("georef"))
+        self._cleanup()
         self.end("finish")
+
+    def _cleanup(self):
+        """끝까지 성공했을 때만 중간 파일(사진 사본·왜곡 보정 사진·특징점 DB·학습 저장)을 지움 — 결과 폴더가 원본 사진의 몇 배로
+        커지던 문제(교량 621장: 작업 폴더 14 GB). 촬영 위치(sparse)는 작아서 남김. HD_STUDIO_KEEP_WORK=1 이면 모두 남김."""
+        import os
+        if os.environ.get("HD_STUDIO_KEEP_WORK"):
+            return
+        freed = 0
+        targets = [self.work / "images", self.work / "masks", self.work / "dataset" / "images", self.work / "dataset" / "masks",
+                   self.work / "dataset" / "stereo", self.work / "train",
+                   self.work / "database.db", self.work / "database.db-shm", self.work / "database.db-wal"]
+        for t in targets:
+            if not t.exists():
+                continue
+            try:
+                if t.is_dir():
+                    freed += sum(f.stat().st_size for f in t.rglob("*") if f.is_file())
+                    shutil.rmtree(t, ignore_errors=True)
+                else:
+                    freed += t.stat().st_size
+                    t.unlink()
+            except OSError:
+                pass
+        if freed:
+            self.log(tr(f"   중간 파일 정리 {freed / 1024 ** 3:.1f} GB", f"   Removed {freed / 1024 ** 3:.1f} GB of intermediate files"))
