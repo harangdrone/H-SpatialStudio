@@ -239,6 +239,7 @@ class Job:
         img.mkdir(parents=True)
         sc = media.scan(self.inputs)
         photos, panos, videos = sc["photos"], sc["panos"], sc["videos"]
+        stems = media.unique_stems(photos + panos + [v["path"] for v in videos])   # 하위 폴더의 같은 파일 이름이 겹치지 않게
         for k in sc["skipped"]:
             self.log(tr("   건너뜀: ", "   skipped: ") + k)
         if not (photos or panos or videos):
@@ -276,7 +277,7 @@ class Job:
         for p in photos:
             if self._cancel:
                 raise Cancelled()
-            rel = f"photo/{p.stem}.jpg"
+            rel = f"photo/{stems[p]}.jpg"
             media.prep_photo(p, img / rel, P["max_size"])
             lists["persp"].append(rel)
             gps_n += 1 if read_gps(p) else 0
@@ -290,8 +291,8 @@ class Job:
             import numpy as np
             arr = np.asarray(Image.open(p).convert("RGB"))
             g = media.pano_photo_gps(p)
-            n = media.save_pano_views(splitter, arr, img, masks, p.stem, g)
-            lists["pano"] += [f"pano/v{i}/{p.stem}.jpg" for i in range(n)]
+            n = media.save_pano_views(splitter, arr, img, masks, stems[p], g)
+            lists["pano"] += [f"pano/v{i}/{stems[p]}.jpg" for i in range(n)]
             gps_n += n if g else 0
             total += n; frames += 1
             tick(3)
@@ -311,7 +312,7 @@ class Job:
                 done["w"] = base + f * d
                 self.step_frac = min(0.99, done["w"] / work_total)
             n_v = 0
-            stem = re.sub(r"[^A-Za-z0-9_-]+", "_", v["path"].stem)[:40]
+            stem = re.sub(r"[^A-Za-z0-9_-]+", "_", stems[v["path"]])[:40]
             for t, arr, g in media.video_frames(v, every, cancel=lambda: self._cancel, progress=prog,
                                                 min_move_m=0.3 if v.get("gps") else 0.0):
                 name = f"{stem}_{int(round(t * 1000)):07d}"

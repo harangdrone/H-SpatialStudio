@@ -42,17 +42,58 @@ def is_pano_size(w: int, h: int) -> bool:
 MEDIA_EXT = IMG_EXT | VID_EXT | {".insv", ".osv", ".insp", ".360"}
 
 
+def _is_result_dir(d: Path) -> bool:
+    """Studio 결과 폴더(이전 작업) — 그 안의 work/images 사진을 다시 읽지 않게."""
+    return (d / "timing.json").is_file() or ((d / "work").is_dir() and (d / "log.txt").is_file())
+
+
+def _walk(d: Path) -> list:
+    """폴더 안 파일(하위 폴더까지, 이름순). 숨김 폴더·Studio 결과 폴더는 건너뜀."""
+    out = []
+    try:
+        entries = sorted(d.iterdir())
+    except OSError:
+        return out
+    for e in entries:
+        if e.name.startswith((".", "__MACOSX")):
+            continue
+        if e.is_dir():
+            if not _is_result_dir(e):
+                out += _walk(e)
+        elif e.is_file():
+            out.append(e)
+    return out
+
+
 def input_files(src) -> list:
-    """입력(폴더 하나 · 파일 · 폴더와 파일 목록) → 파일 목록. 폴더는 바로 안의 파일만(하위 폴더는 안 봄)."""
+    """입력(폴더 하나 · 파일 · 폴더와 파일 목록) → 파일 목록. 폴더는 하위 폴더까지 모두 읽음."""
     items = [src] if isinstance(src, (str, Path)) else list(src or [])
     out, seen = [], set()
     for it in map(Path, items):
-        fs = sorted(f for f in it.iterdir() if f.is_file()) if it.is_dir() else ([it] if it.is_file() else [])
+        fs = _walk(it) if it.is_dir() else ([it] if it.is_file() else [])
         for f in fs:
             k = str(f.resolve())
             if f.name.startswith(".") or k in seen:
                 continue
             seen.add(k); out.append(f)
+    return out
+
+
+def unique_stems(files) -> dict:
+    """파일 → 작업 폴더에서 쓸 이름. 하위 폴더마다 같은 이름(DJI_0001 등)이 있으면 폴더 이름을 앞에 붙여 겹치지 않게."""
+    files = list(files)
+    count = {}
+    for f in files:
+        count[f.stem.lower()] = count.get(f.stem.lower(), 0) + 1
+    out, used = {}, set()
+    for f in files:
+        st = f.stem
+        if count[st.lower()] > 1:
+            st = re.sub(r"[^A-Za-z0-9_-]+", "_", f.parent.name)[:24].strip("_") + "_" + st
+        base, n = st, 2
+        while st.lower() in used:
+            st = f"{base}_{n}"; n += 1
+        used.add(st.lower()); out[f] = st
     return out
 
 
