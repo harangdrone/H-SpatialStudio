@@ -37,7 +37,8 @@ from media import IMG_EXT, VID_EXT  # noqa: E402,F401  (studio.py 에서 씀)
 
 EXPOSURE_SPREAD_ON = 1.0      # 스톱 — 이보다 노출이 퍼진 사진 묶음이면 사진별 밝기 보정 (HGC 드론 0.6스톱: 효과 없음)
 # 그래픽 메모리 1 GB 당 가우시안 수 상한(학습 사진 20메가화소 기준). 교량 621장(23메가화소)을 RTX 4080 노트북(12 GB)에서
-# 상한 없이 학습하면 약 490만 개를 넘긴 1만 회 무렵 장치 오류로 멈춤 → 12 GB 에서 약 400만 개. 사진이 더 크면 √(20/화소) 만큼 줄임
+# 상한 없이 학습하면 약 490만 개를 넘긴 1만 회 무렵 장치 오류로 멈춤. 33만/GB(356만 개) 최대 7.9 GB · 40만/GB(435만 개) 최대 8.9 GB 로
+# 둘 다 3만 회 완주(2026-12-06) → 40만. 사진이 더 크면 √(20/화소) 만큼 줄임
 SPLATS_PER_GB = 400_000
 
 
@@ -746,12 +747,12 @@ class Job:
 
     def _cleanup(self):
         """끝까지 성공했을 때만 중간 파일(사진 사본·왜곡 보정 사진·특징점 DB·학습 저장)을 지움 — 결과 폴더가 원본 사진의 몇 배로
-        커지던 문제(교량 621장: 작업 폴더 14 GB). 촬영 위치(sparse)는 작아서 남김. HD_STUDIO_KEEP_WORK=1 이면 모두 남김."""
+        커지던 문제(교량 621장: 작업 폴더 14 GB). 촬영 위치는 dataset/sparse 한 벌만 남김. HD_STUDIO_KEEP_WORK=1 이면 모두 남김."""
         import os
         if os.environ.get("HD_STUDIO_KEEP_WORK"):
             return
         freed = 0
-        targets = [self.work / "images", self.work / "masks", self.work / "dataset" / "images", self.work / "dataset" / "masks",
+        targets = [*self.work.glob("sparse_*"), self.work / "images", self.work / "masks", self.work / "dataset" / "images", self.work / "dataset" / "masks",
                    self.work / "dataset" / "stereo", self.work / "train",
                    self.work / "database.db", self.work / "database.db-shm", self.work / "database.db-wal"]
         for t in targets:

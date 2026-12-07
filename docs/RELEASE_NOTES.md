@@ -23,11 +23,11 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 
 ## What's new in 0.4.3
 
-- **High quality no longer stops part-way on large sets.** The number of splats is now capped from your graphics memory and photo size (about 4 million on a 12 GB GPU with 20 MP photos). Before, a 621-photo bridge set at High stopped at 9,000 of 30,000 steps on a 12 GB laptop GPU.
+- **High quality no longer stops part-way on large sets.** The number of splats is now capped from your graphics memory and photo size (about 4.4 million on a 12 GB GPU with 23 MP photos). Before, a 621-photo bridge set at High stopped at 9,000 of 30,000 steps on an RTX 4080 Laptop GPU (12 GB); now it finishes all 30,000 steps using at most 8.9 GB.
 - **A stopped training is reported, not hidden.** If the engine stops early, Studio trains once more from the start with a lower cap. If that also stops, the job ends with an error instead of saving the unfinished model as the result.
-- **Much smaller result folders.** After a successful run, the photo copies, undistorted photos, feature database and training checkpoints are removed. The bridge set's work folder drops from about 14 GB to under 100 MB. Failed runs keep everything for checking.
-- **Faster camera poses.** The full re-adjustment runs less often while photos are added. On the bridge set this halves the "Camera poses" step (28 → 14 min on a Mac) with the same result (614 of 621 photos, 0.07 m from GPS).
-- **Faster photo matching.** GPS photos are matched with their 25 nearest neighbours instead of 40.
+- **Much smaller result folders.** After a successful run, the photo copies, undistorted photos, feature database and training checkpoints are removed. The bridge set's work folder drops from about 14 GB to about 0.2 GB. Failed runs keep everything for checking.
+- **Faster camera poses.** The full re-adjustment runs less often while photos are added. On the bridge set this halves the "Camera poses" step (22 → 12 min on the RTX 4080 laptop) with the same result (614 of 621 photos, 0.08 m from GPS).
+- **Faster photo matching.** GPS photos are matched with their 25 nearest neighbours instead of 40 (132 → 92 s on the bridge set).
 
 ## What's new in 0.4.2
 
