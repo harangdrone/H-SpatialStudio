@@ -205,6 +205,27 @@ def integrate(tsdf: SparseTSDF, depth, col, intr, cam, near: float, step_px: int
         tsdf.add(P, np.full(len(d), sdf), w, c)
 
 
+def seen_through(P, cams, depths, intrs, voxel: float, min_views: int = 2):
+    """점마다 '사진에서 그 자리 너머가 보이는가'(3DGS 깊이가 점보다 확실히 멀다) 투표.
+    반환: (보이는 너머 표 수, 그 점을 화면 안에 담은 사진 수). 실제로 뚫린 곳(전선·난간 사이)을 막지 않으려고 씀."""
+    through = np.zeros(len(P), np.int32); seen = np.zeros(len(P), np.int32)
+    for cam, d, (fx, fy, cx, cy) in zip(cams, depths, intrs):
+        H, W = d.shape
+        X = (P - cam["C"]) @ cam["Rc"].T
+        z = X[:, 2]
+        ok = z > 0.5
+        u = np.round(fx * X[:, 0] / np.where(ok, z, 1) + cx).astype(np.int64)
+        v = np.round(fy * X[:, 1] / np.where(ok, z, 1) + cy).astype(np.int64)
+        ok &= (u >= 0) & (u < W) & (v >= 0) & (v < H)
+        i = np.flatnonzero(ok)
+        dd = d[v[i], u[i]]
+        tol = np.maximum(4 * voxel, 0.02 * z[i])
+        fin = np.isfinite(dd)
+        seen[i[fin]] += 1
+        through[i[fin & (dd > z[i] + tol)]] += 1
+    return through, seen
+
+
 def fill_gaps(keys, sdf, rgb, iters: int = 2):
     """관측 안 된 칸 중 관측된 이웃(6방향)이 2개 이상이면 그 평균으로 채움 — 광선 표본 사이 빈틈 메우기."""
     steps = np.array([1, -1, 1 << 21, -(1 << 21), 1 << 42, -(1 << 42)], np.int64)
@@ -415,8 +436,7 @@ def make_mesh(ply: Path, align_json: Path, sparse: Path, images: Path, out: Path
         voxel = float(np.clip(round(camh * 0.005, 2), 0.05, 0.5))
     zmin, zmax = 0.05 * camh, 4 * camh
     origin = pos.min(0) - 10 * voxel
-    # 표면 앞뒤 기록 폭: 무늬 없는 면(도로·흰 지붕)은 사진마다 깊이가 수십 cm 씩 달라, 폭이 좁으면 서로 안 겹쳐 구멍이 남음
-    tsdf = SparseTSDF(voxel, max(3 * voxel, 0.025 * camh), origin)
+    tsdf = SparseTSDF(voxel, 3 * voxel, origin)              # 폭을 넓히면 구멍은 줄지만 전선·난간 같은 디테일이 뭉개짐
     log(f"   camera height {camh:.1f} m, voxel {voxel} m, band ±{tsdf.trunc:.2f} m")
     if crop:
         cx_, cz_ = crop["centerXZ"]
@@ -425,17 +445,21 @@ def make_mesh(ply: Path, align_json: Path, sparse: Path, images: Path, out: Path
     z_ = np.load(cache) if cache.exists() else None
     if z_ is not None and "trunc" in z_ and np.isclose(float(z_["trunc"]), tsdf.trunc) and np.isclose(float(z_["voxel"]), voxel):
         tsdf.keys, tsdf.acc, tsdf.o = z_["keys"], z_["acc"], z_["origin"]
+        depths = list(z_["depths"].astype(np.float32)); intrs = [tuple(r) for r in z_["intrs"]]
         cams_todo = []
     else:
         cams_todo = cams
+        depths, intrs = [], []                                # 구멍 메움 검사용(사진마다 3DGS 깊이)
     for i, cam in enumerate(cams_todo):
         depth, intr = render_depth(cam, pos, cov, opa, width, zmin, zmax)
+        depths.append(depth); intrs.append(intr)
         col = load_photo(images / cam["name"], depth.shape[1], depth.shape[0])
         integrate(tsdf, depth, col, intr, cam, near=1.5 * camh)
         if (i + 1) % 10 == 0:
             log(f"   fused {i + 1}/{len(cams)} ({time.time() - t0:.0f} s)")
     if cams_todo and keep_cache:
-        tsdf.flush(); np.savez(cache, keys=tsdf.keys, acc=tsdf.acc, origin=tsdf.o, voxel=voxel, trunc=tsdf.trunc)
+        tsdf.flush(); np.savez(cache, keys=tsdf.keys, acc=tsdf.acc, origin=tsdf.o, voxel=voxel, trunc=tsdf.trunc,
+                                 depths=np.stack(depths).astype(np.float16), intrs=np.array(intrs))
     t1 = time.time()
     V, F, C = extract_mesh(tsdf, min_weight=min_views)                       # 사진 약 min_views 장 이상에서 본 칸만
     if crop:                                                  # 카메라가 다닌 범위 밖(먼 배경) 면 제거
@@ -445,7 +469,8 @@ def make_mesh(ply: Path, align_json: Path, sparse: Path, images: Path, out: Path
     V, F, C = keep_large(V, F, C, min_faces=200)
     V, F, C = simplify(V, F, C, target_faces)
     if fill_holes:                                            # 막힌 고리 모양 구멍만(바깥 테두리 제외)
-        V, F, C, _ = fill_mesh_holes(V, F, C, edge=3 * voxel, max_extent=fill_holes, log=log)
+        V, F, C, _ = fill_mesh_holes(V, F, C, edge=3 * voxel, max_extent=fill_holes, log=log,
+                                     seen_through=lambda P: seen_through(P, cams, depths, intrs, voxel))
     V = smooth(V, F)
     log(f"   cleaned + simplified: {len(V):,} vertices, {len(F):,} faces")
     geo = align.get("georef")

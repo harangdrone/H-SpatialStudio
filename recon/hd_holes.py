@@ -101,8 +101,10 @@ def _harmonic(X, F, fixed, iters: int = 0):
     return X
 
 
-def fill_holes(V, F, C, edge: float, max_extent: float = 30.0, log=print):
-    """V(n,3) F(m,3) C(n,3) → 구멍을 막은 V, F, C. edge = 패치 삼각형 크기(m), max_extent = 막을 구멍의 최대 크기(m)."""
+def fill_holes(V, F, C, edge: float, max_extent: float = 30.0, log=print, seen_through=None, max_through: float = 0.1):
+    """V(n,3) F(m,3) C(n,3) → 구멍을 막은 V, F, C. edge = 패치 삼각형 크기(m), max_extent = 막을 구멍의 최대 크기(m).
+    seen_through(P) → (너머가 보인 표, 본 사진 수): 패치 점의 일부(max_through 넘게)가 사진에서 '너머가 보이면'
+    실제로 뚫린 곳(전선·지붕 틀 사이 등)으로 보고 막지 않음."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     loops = boundary_loops(F)
@@ -119,7 +121,8 @@ def fill_holes(V, F, C, edge: float, max_extent: float = 30.0, log=print):
         idx = np.flatnonzero(comp == cpt)
         outer.add(int(idx[np.argmax(per[idx])]))
     Vs, Fs, Cs = [V], [F], [C]
-    nv, filled, area = n, 0, 0.0
+    nv, filled, area, opened = n, 0, 0.0, 0
+    patches = []
     for k, lp in enumerate(loops):
         P = V[lp]
         if k in outer or np.ptp(P, 0).max() > max_extent:
@@ -130,10 +133,27 @@ def fill_holes(V, F, C, edge: float, max_extent: float = 30.0, log=print):
         fixed = np.zeros(len(X), bool); fixed[:len(lp)] = True
         X = _harmonic(X, pf, fixed)
         Y = _harmonic(Y, pf, fixed)
+        patches.append((lp, pts, pf, X, Y))
+    # 사진 검사: 패치 안쪽 점 + 삼각형 가운데 점을 한꺼번에 투표
+    keep = [True] * len(patches)
+    if seen_through is not None and patches:
+        samp, owner = [], []
+        for j, (lp, pts, pf, X, Y) in enumerate(patches):
+            s_ = np.concatenate([X[len(lp):], X[pf].mean(1)])
+            samp.append(s_); owner.append(np.full(len(s_), j))
+        samp = np.concatenate(samp); owner = np.concatenate(owner)
+        th, sn = seen_through(samp)
+        bad = (th >= 2) & (th >= 0.3 * np.maximum(sn, 1))
+        frac = np.bincount(owner, bad, len(patches)) / np.maximum(np.bincount(owner, minlength=len(patches)), 1)
+        keep = list(frac <= max_through)
+        opened = len(patches) - int(np.sum(keep))
+    for (lp, pts, pf, X, Y), ok in zip(patches, keep):
+        if not ok:
+            continue
         gid = np.concatenate([lp, nv + np.arange(len(pts))])
         Vs.append(X[len(lp):]); Cs.append(np.clip(Y[len(lp):], 0, 1)); Fs.append(gid[pf])
         nv += len(pts); filled += 1
         t = X[pf]
         area += 0.5 * np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum()
-    log(f"   holes: {len(loops)} loops, filled {filled} ({area:.0f} m2), left {len(loops) - filled}")
+    log(f"   holes: {len(loops)} loops, filled {filled} ({area:.0f} m2), open in photos {opened}, left {len(loops) - filled}")
     return np.concatenate(Vs), np.concatenate(Fs), np.concatenate(Cs), filled
