@@ -515,7 +515,7 @@ class Job:
         mgpu = [] if self._gpu else ["--FeatureMatching.use_gpu", "0"]
         rig = ["--FeatureMatching.rig_verification", "1", "--FeatureMatching.skip_image_pairs_in_same_frame", "1"] if has_pano else []
         if use_gps:
-            # 일반 사진은 가까운 25장 — 40장일 때 교량 621장 맞추기 132초, 다른 프로그램은 장당 약 20쌍으로 97% 등록
+            # 일반 사진은 가까운 25장 — 40장일 때 교량 621장 맞추기 132초, 25장으로 92초에 같은 등록 수
             self.log(tr("   GPS 로 가까운 사진끼리만 맞춥니다", "   Matching only nearby photos using GPS"))
             cmd = [colmap, "spatial_matcher", "--database_path", db,
                    "--SpatialMatching.max_num_neighbors", "120" if has_pano else "80" if prep["fish"] else "25",
