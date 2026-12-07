@@ -304,6 +304,11 @@ def texture_mesh(glb: Path, align_json: Path, sparse: Path, images: Path, cache:
             r[:, :2] -= m; r[:, 2:] += m
             R, own = merge_rects(r)
             R[:, :2] += m; R[:, 2:] -= m
+            # 작은 사각형들의 넓이(여백 포함) 합이 전체를 덮는 사각형 하나보다 크면 하나로(조각난 메시에서 해상도가 크게 떨어지던 문제)
+            sep = np.prod(np.ceil((R[:, 2:] - R[:, :2]) * s_cam[ci]) + 2 * pad + 2, 1).sum()
+            U = np.concatenate([R[:, :2].min(0), R[:, 2:].max(0)])
+            if len(R) > 1 and sep >= np.prod(np.ceil((U[2:] - U[:2]) * s_cam[ci]) + 2 * pad):
+                R, own = U[None], np.zeros(len(j), np.int64)
             owners[j] = len(rects) + own
             rects.extend(R); rcam.extend([ci] * len(R))
         rects = np.array(rects); rcam = np.array(rcam)
