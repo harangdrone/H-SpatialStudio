@@ -79,12 +79,22 @@ def crop_mask(xyz: np.ndarray, crop: dict | None):
     return (r <= crop["radius"]) & (xyz[:, 1] >= crop["topY"])
 
 
-def big_mask(log_scale: np.ndarray, crop: dict | None, ratio: float = 0.02):
-    """화면을 안개처럼 덮는 아주 큰 가우시안(촬영 범위 가장자리에 몰림) 빼기 — 최대 축이 촬영 반경의 ratio 넘으면 제외."""
+def big_mask(log_scale: np.ndarray, crop: dict | None, ratio: float = 0.02, xyz: np.ndarray | None = None,
+             opacity: np.ndarray | None = None):
+    """화면을 안개처럼 덮는 아주 큰 가우시안 빼기 — 최대 축이 촬영 반경의 ratio 를 넘고, 카메라가 다닌 범위 밖에 있거나
+    거의 투명(불투명도 0.1 미만)한 것만. 범위 안의 크고 불투명한 가우시안은 강물·넓은 지붕 같은 표면이라 남김
+    (2026-12-07 교량: 크기만 보고 지우면 강물 표면이 통째로 사라져 물속 반사 얼룩이 드러남)."""
     if not crop:
         return np.ones(len(log_scale), bool)
-    lim = max(crop.get("radiusCam", crop["radius"]) * ratio, 1e-3)
-    return np.exp(log_scale).max(1) <= lim
+    rc = crop.get("radiusCam", crop["radius"])
+    lim = max(rc * ratio, 1e-3)
+    big = np.exp(log_scale).max(1) > lim
+    if xyz is None:
+        return ~big
+    cx, cz = crop["centerXZ"]
+    outside = np.hypot(xyz[:, 0] - cx, xyz[:, 2] - cz) > rc
+    faint = (1 / (1 + np.exp(-opacity)) < 0.1) if opacity is not None else np.zeros(len(big), bool)
+    return ~(big & (outside | faint))
 
 
 def transform_ply(src: Path, dst: Path, s: float, R: np.ndarray, t: np.ndarray, comment: str = "", crop: dict | None = None):
@@ -93,7 +103,8 @@ def transform_ply(src: Path, dst: Path, s: float, R: np.ndarray, t: np.ndarray, 
     if crop:
         xyz = (s * (R @ D[:, [ix["x"], ix["y"], ix["z"]]].astype(np.float64).T)).T + t
         ls = D[:, [ix["scale_0"], ix["scale_1"], ix["scale_2"]]].astype(np.float64) + np.log(s)
-        D = D[crop_mask(xyz, crop) & big_mask(ls, crop)]
+        op = D[:, ix["opacity"]].astype(np.float64) if "opacity" in ix else None
+        D = D[crop_mask(xyz, crop) & big_mask(ls, crop, xyz=xyz, opacity=op)]
     xyz = D[:, [ix["x"], ix["y"], ix["z"]]].astype(np.float64)
     D[:, [ix["x"], ix["y"], ix["z"]]] = (s * (R @ xyz.T)).T + t
     for k in ("scale_0", "scale_1", "scale_2"):
