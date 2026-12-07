@@ -2,3 +2,6 @@ numpy>=1.26
 pillow>=11.0
 av>=14.0
 pywebview>=5.3
+scipy>=1.11
+scikit-image>=0.22
+fast-simplification>=0.1.7

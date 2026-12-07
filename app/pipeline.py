@@ -79,10 +79,10 @@ PRESETS = {   # frames: 영상 1개에서 뽑을 프레임 수 목표(일반 · 
 }
 
 STEPS = [("prep", "사진·영상 준비"), ("features", "특징점 찾기"), ("match", "사진끼리 맞추기"), ("mapper", "촬영 위치 계산"),
-         ("undistort", "렌즈 왜곡 보정"), ("train", "3DGS 학습"), ("finish", "방향·지도 위치 맞춤")]
+         ("undistort", "렌즈 왜곡 보정"), ("train", "3DGS 학습"), ("finish", "방향·지도 위치 맞춤"), ("mesh", "메시·사진 텍스처")]
 STEP_EN = {"prep": "Prepare photos & videos", "features": "Find features", "match": "Match photos", "mapper": "Camera poses",
-           "undistort": "Undistort", "train": "3DGS training", "finish": "Orientation & map position"}
-WEIGHT = {"prep": 4, "features": 7, "match": 15, "mapper": 10, "undistort": 2, "train": 60, "finish": 3}
+           "undistort": "Undistort", "train": "3DGS training", "finish": "Orientation & map position", "mesh": "Mesh & photo texture"}
+WEIGHT = {"prep": 4, "features": 7, "match": 15, "mapper": 10, "undistort": 2, "train": 60, "finish": 3, "mesh": 15}
 
 
 class Cancelled(Exception):
@@ -115,11 +115,12 @@ def gps_check(model_dir: Path, photos: Path):
 
 
 class Job:
-    def __init__(self, photos, out: Path, preset: str = "normal", name: str = "", frame_every: float | None = None):
+    def __init__(self, photos, out: Path, preset: str = "normal", name: str = "", frame_every: float | None = None, mesh: bool = False):
         # photos: 폴더 하나, 파일 하나, 또는 폴더·파일 목록
         self.inputs = [Path(photos)] if isinstance(photos, (str, Path)) else [Path(x) for x in photos]
         self.photos, self.out = self.inputs[0], Path(out)
         self.frame_every = frame_every          # 영상 프레임 간격(초). None 이면 영상 길이로 자동
+        self.mesh = mesh                        # 3DGS 다음에 메시 + 사진 텍스처도 만들기
         self.preset = PRESETS.get(preset, PRESETS["normal"])
         self.preset_key = preset if preset in PRESETS else "normal"
         self.name = name or (self.photos.name if self.photos.is_dir() else self.photos.stem)
@@ -149,7 +150,7 @@ class Job:
             pass
 
     def progress(self) -> float:
-        tot = sum(WEIGHT.values())
+        tot = sum(w for k, w in WEIGHT.items() if k != "mesh" or self.mesh)
         p = sum(WEIGHT[s] for s in self.done_steps)
         if self.step and self.step not in self.done_steps:
             p += WEIGHT[self.step] * min(max(self.step_frac, 0), 1)
@@ -160,7 +161,7 @@ class Job:
             lines = self.lines[since:]
         return dict(state=self.state, step=self.step, stepFrac=self.step_frac, done=self.done_steps, progress=self.progress(),
                     lines=lines, next=since + len(lines), error=self.error, result=self.result, timing=self.timing,
-                    elapsed=(time.time() - self.t0) if self.t0 else 0, preset=self.preset_key, name=self.name,
+                    elapsed=(time.time() - self.t0) if self.t0 else 0, preset=self.preset_key, name=self.name, mesh=self.mesh,
                     photos=str(self.photos), inputs=[str(x) for x in self.inputs], out=str(self.out))
 
     def cancel(self):
@@ -743,8 +744,43 @@ class Job:
         j, info = finish(s0, final, self.out, img if use_gps else None, self.name, log=lambda m: self.log("   " + m), up=up)
         self.result = dict(model=str(self.out / "model.ply"), tiles=str(self.out / "tiles") if info else None,
                            mode=j["mode"], splats=info["count"] if info else None, georef=j.get("georef"))
-        self._cleanup()
         self.end("finish")
+
+        # 8 메시 + 사진 텍스처(고르면) — 왜곡 보정 사진이 필요해 정리 전에
+        if self.mesh:
+            self.begin("mesh")
+            try:
+                self.result["mesh"] = self._mesh(s0, ds / "images")
+            except Cancelled:
+                raise
+            except Exception as e:  # noqa: BLE001  메시가 안 돼도 3DGS 결과는 그대로 씀
+                self.log(tr(f"   메시를 만들지 못했습니다: {e}", f"   Could not make the mesh: {e}"))
+            self.end("mesh")
+        self._cleanup()
+
+    def _mesh(self, sparse: Path, images: Path) -> str:
+        """3DGS → 메시(work/mesh, 꼭짓점 색) → 사진 텍스처를 입혀 결과 폴더 mesh/ 에. 결과 폴더에 이미 mesh 가 있으면 mesh_2 …"""
+        from hd_mesh import make_mesh
+        from hd_texture import texture_mesh
+        tmp = self.work / "mesh"
+        if tmp.exists():
+            shutil.rmtree(tmp)
+        dst, k = self.out / "mesh", 2
+        while dst.exists():
+            dst, k = self.out / f"mesh_{k}", k + 1
+
+        def mlog(m):
+            if self._cancel:
+                raise Cancelled()
+            g = re.search(r"fused (\d+)/(\d+)", m)
+            if g:                                              # 깊이 합치기가 대부분의 시간
+                self.step_frac = min(0.85, 0.85 * int(g.group(1)) / int(g.group(2)))
+            self.log("   " + m.strip())
+
+        make_mesh(self.out / "model.ply", self.out / "align.json", sparse, images, tmp, self.name, keep_cache=True, log=mlog)
+        self.step_frac = 0.88
+        texture_mesh(tmp / "model.glb", self.out / "align.json", sparse, images, tmp / "_tsdf.npz", dst, self.name, log=mlog)
+        return str(dst / "model.glb")
 
     def _cleanup(self):
         """끝까지 성공했을 때만 중간 파일(사진 사본·왜곡 보정 사진·특징점 DB·학습 저장)을 지움 — 결과 폴더가 원본 사진의 몇 배로
@@ -754,7 +790,7 @@ class Job:
             return
         freed = 0
         targets = [*self.work.glob("sparse_*"), self.work / "images", self.work / "masks", self.work / "dataset" / "images", self.work / "dataset" / "masks",
-                   self.work / "dataset" / "stereo", self.work / "train",
+                   self.work / "dataset" / "stereo", self.work / "train", self.work / "mesh",
                    self.work / "database.db", self.work / "database.db-shm", self.work / "database.db-wal"]
         for t in targets:
             if not t.exists():

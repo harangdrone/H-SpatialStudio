@@ -21,6 +21,11 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 2. Open the app once. When the "cannot be opened" notice appears, click **Done**.
 3. Go to **System Settings › Privacy & Security**, click **"Open Anyway"** near the bottom, then open the app again and enter your password.
 
+## In development (not released yet)
+
+- **Mesh with photo texture (optional).** Tick "Also make a mesh with photo texture" before starting. After the 3DGS, Studio builds a mesh, fills small holes only where the photos show a closed surface, and textures it from the original photos. The result is in the `mesh` folder (GLB · OBJ + JPG textures · tileset.json): drop the folder onto the H-Spatial map to place it at its real position.
+- **Subfolders are read.** Adding a folder now includes photos and videos in its subfolders (for example one folder per flight). Files with the same name in different folders no longer overwrite each other. Hidden folders and earlier Studio result folders are skipped.
+
 ## What's new in 0.4.3-beta.1 (pre-release)
 
 This is a pre-release for testing. The latest stable version is still 0.4.2.

@@ -61,6 +61,8 @@ def pyinstaller(dist: Path, build: Path):
            "--collect-all", "webview", "--collect-submodules", "av",
            "--hidden-import", "hd_finish", "--hidden-import", "hd_align", "--hidden-import", "hd_tiles",
            "--hidden-import", "hd_ply", "--hidden-import", "hd_colmap", "--hidden-import", "imu360",
+           "--hidden-import", "hd_mesh", "--hidden-import", "hd_holes", "--hidden-import", "hd_texture",
+           "--collect-submodules", "skimage.measure", "--collect-all", "fast_simplification",
            "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
            "--distpath", str(dist), "--workpath", str(build), "--specpath", str(build), str(HERE / "studio.py")]
     if IS_MAC:

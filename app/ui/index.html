@@ -32,6 +32,7 @@ button.danger{border-color:rgba(248,113,113,.5);color:var(--danger)}
 button.sm{padding:5px 10px;font-size:12px}
 .grow{flex:1}
 .hint{color:var(--t3);font-size:12px;margin-top:6px;line-height:1.5}
+.chk{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--t2);cursor:pointer}.chk input{accent-color:var(--ac);margin:0}
 .drop{border:1.5px dashed var(--line2);border-radius:10px;padding:14px 12px;text-align:center;background:var(--bg2);transition:border-color .15s,background .15s}
 .drop .big{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--t2);font-weight:600;margin-bottom:10px}
 .drop .big svg{width:20px;height:20px;color:var(--ac)}
@@ -114,6 +115,7 @@ body.dragging .cover{display:flex}
   <section class="card">
     <h2 data-en="2. Quality">2. 품질</h2>
     <div class="seg" id="presets"></div>
+    <label class="chk"><input type="checkbox" id="mesh"><span data-en="Also make a mesh with photo texture (GLB · OBJ) — takes extra time">메시(사진 텍스처, GLB · OBJ)도 만들기 — 시간이 더 걸립니다</span></label>
     <div class="hint" data-en="Drone photos/videos with GPS are placed at their real position on the map. With an NVIDIA graphics card, feature extraction and matching run on the GPU.">GPS 가 있는 드론 사진·영상은 결과가 지도 위 제자리에 붙습니다. NVIDIA 그래픽카드가 있으면 특징점 찾기·맞추기를 GPU 로 합니다.</div>
     <div class="row" style="margin-top:12px"><button class="accent grow" id="btnStart" data-en="Create 3DGS">3DGS 만들기</button><button class="danger" id="btnCancel" disabled data-en="Cancel">취소</button></div>
   </section>
@@ -173,7 +175,7 @@ document.querySelectorAll(".langsw button").forEach(b => {
   };
 });
 const PRESET_EN = { fast: "Fast", normal: "Normal", high: "High quality" };
-const STEP_EN = { prep: "Prepare", features: "Features", match: "Matching", mapper: "Camera poses", undistort: "Undistort", train: "3DGS training", finish: "Align & map" };
+const STEP_EN = { prep: "Prepare", features: "Features", match: "Matching", mapper: "Camera poses", undistort: "Undistort", train: "3DGS training", finish: "Align & map", mesh: "Mesh & texture" };
 const api = (p, body) => fetch(p, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}).then(r => r.json());
 let since = 0, steps = [], presets = {}, job = null, inputs = [], shownJob = null;
 const fmt = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return EN ? (h ? h + "h " : "") + (h || m ? m + "m " : "") + x + "s" : (h ? h + "시간 " : "") + (h || m ? m + "분 " : "") + x + "초"; };
@@ -340,7 +342,7 @@ $("btnStart").onclick = async () => {
   if (!inputs.length) { toast(T("사진·영상 폴더나 파일을 먼저 골라 주세요", "Choose a folder or files of photos / videos first")); return; }
   const preset = document.querySelector("input[name=preset]:checked").value;
   const r = await api("/api/start", { inputs, out: $("out").value.trim(), name: $("name").value.trim(), preset,
-    frameEvery: $("frameEvery").value || null });
+    frameEvery: $("frameEvery").value || null, mesh: $("mesh").checked });
   if (r.error) { toast(r.error, 4000); return; }
   $("out").value = r.out; since = 0; $("log").textContent = ""; $("result").classList.remove("show");
 };
@@ -372,16 +374,19 @@ async function poll() {
       $("stTime").textContent = j.elapsed ? `${T("경과", "Elapsed")} ${fmt(j.elapsed)}${eta}` : "";
       document.querySelectorAll("#steps li").forEach(li => {
         const k = li.dataset.k, done = j.done.includes(k);
+        li.style.display = k === "mesh" && !j.mesh ? "none" : "";
         li.className = done ? "ok" : (k === j.step && run ? "run" : "");
         li.querySelector("em").textContent = done ? fmt(j.timing[k] || 0) : (k === j.step && run ? Math.round(j.stepFrac * 100) + "%" : "");
       });
       if (j.state === "done" && j.result) {
         const r = j.result;
         $("kv").innerHTML = `<span>${T("H-Space 용", "For H-Space")}</span><b>${esc(r.model)}</b>` + (r.tiles ? `<span>${T("지도용", "For the map")}</span><b>${esc(r.tiles)}</b>` : "")
+          + (r.mesh ? `<span>${T("메시", "Mesh")}</span><b>${esc(r.mesh)}</b>` : "")
           + (r.splats ? `<span>${T("가우시안", "Gaussians")}</span><b>${r.splats.toLocaleString()}${T("개", "")}</b>` : "")
           + `<span>${T("위치 맞춤", "Alignment")}</span><b>${r.mode === "gps" ? `GPS (${T("위도", "lat")} ${r.georef.lat.toFixed(5)}, ${T("경도", "lon")} ${r.georef.lon.toFixed(5)})` : T("바닥 수평만 (GPS 없음)", "levelled only (no GPS)")}</b>`;
         $("btnSpatial").disabled = !r.tiles;
         $("resHint").innerHTML = (r.tiles ? T("H-Spatial 지도에는 결과 폴더의 <b>tiles</b> 폴더를 지도 위로 끌어다 놓으면 제자리에 붙습니다.<br>", "Drop the <b>tiles</b> folder of the result onto the H-Spatial map to place it at its real position.<br>") : "")
+          + (r.mesh ? T("메시: <b>mesh</b> 폴더째 H-Spatial 지도로 끌어다 놓으면 제자리에 붙고, H-Space 에는 그 안의 model.glb 를 놓으면 됩니다.<br>", "Mesh: drop the <b>mesh</b> folder onto the H-Spatial map to place it at its real position, or drop its model.glb into H-Space.<br>") : "")
           + T("'H-Space에서 보기'는 이 프로그램이 켜져 있는 동안 동작합니다. 크롬이 처음 한 번 '로컬 네트워크 기기 접근'을 물으면 허용해 주세요.", "‘View in H-Space’ works while this program is running. If Chrome asks once for ‘local network access’, please allow it.");
         $("result").classList.add("show");
         if (shownJob !== j.out) { shownJob = j.out; showResult("/result/model.ply", j.name); }   // 끝나면 오른쪽에 바로

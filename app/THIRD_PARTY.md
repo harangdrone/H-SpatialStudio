@@ -16,6 +16,9 @@ The H-Spatial Studio program itself is H-Spatial (Harang Drone) code.
 | Python | Runtime | PSF License |
 | NumPy | Computation | BSD-3-Clause |
 | Pillow | Reading/writing images | MIT-CMU (HPND) |
+| SciPy | Mesh: connected pieces, hole filling | BSD-3-Clause |
+| scikit-image | Mesh: marching cubes | BSD-3-Clause |
+| fast-simplification | Mesh: reducing the face count | MIT |
 | PyAV | Reading video frames | BSD-3-Clause — the bundled FFmpeg libraries are LGPL-3.0 (dynamically linked, unmodified, source: https://ffmpeg.org) |
 | pywebview | Program window | BSD-3-Clause (Windows: Microsoft Edge WebView2 · pythonnet MIT / macOS: pyobjc MIT) |
 | three.js 0.180 | Built-in viewer | MIT (ui/vendor/LICENSE-three.txt) |
@@ -25,4 +28,4 @@ The H-Spatial Studio program itself is H-Spatial (Harang Drone) code.
 The 360° processing follows COLMAP's public example (pycolmap/panorama.py, BSD-3-Clause).
 The motion-sensor record formats of raw 360 videos (Insta360 .insv · DJI .OSV) were written from scratch based on the descriptions in telemetry-parser (Apache-2.0, https://github.com/AdrianEddy/telemetry-parser); no code was copied.
 
-Output formats: 3DGS PLY, 3D Tiles 1.1 + glTF KHR_gaussian_splatting (Khronos), SPZ (Niantic, MIT)
+Output formats: 3DGS PLY, 3D Tiles 1.1 + glTF KHR_gaussian_splatting (Khronos), SPZ (Niantic, MIT), mesh glTF 2.0 (GLB) · OBJ

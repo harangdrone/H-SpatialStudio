@@ -16,6 +16,9 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드입니다.
 | Python | 실행 환경 | PSF License |
 | NumPy | 계산 | BSD-3-Clause |
 | Pillow | 사진 읽기·쓰기 | MIT-CMU (HPND) |
+| SciPy | 메시: 연결 조각·구멍 메우기 | BSD-3-Clause |
+| scikit-image | 메시: 마칭 큐브 | BSD-3-Clause |
+| fast-simplification | 메시: 면 수 줄이기 | MIT |
 | PyAV | 영상 프레임 읽기 | BSD-3-Clause — 포함된 FFmpeg 라이브러리는 LGPL-3.0(동적 연결, 수정 없음, 소스: https://ffmpeg.org) |
 | pywebview | 프로그램 창 | BSD-3-Clause (윈도: Microsoft Edge WebView2 · pythonnet MIT / 맥: pyobjc MIT) |
 | three.js 0.180 | 내장 뷰어 | MIT (ui/vendor/LICENSE-three.txt) |
@@ -25,4 +28,4 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드입니다.
 360도 처리 방식은 COLMAP 의 공개 예제(pycolmap/panorama.py, BSD-3-Clause)를 참고했습니다.
 360 원본 영상(Insta360 .insv · DJI .OSV)의 기울기 센서 기록 형식은 telemetry-parser(Apache-2.0, https://github.com/AdrianEddy/telemetry-parser)의 설명을 참고해 새로 작성했습니다(코드 복사 없음).
 
-결과 형식: 3DGS PLY, 3D Tiles 1.1 + glTF KHR_gaussian_splatting (Khronos), SPZ (Niantic, MIT)
+결과 형식: 3DGS PLY, 3D Tiles 1.1 + glTF KHR_gaussian_splatting (Khronos), SPZ (Niantic, MIT), 메시 glTF 2.0 (GLB) · OBJ
