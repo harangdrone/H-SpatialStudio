@@ -4,8 +4,8 @@ A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 3
 
 | OS | File |
 |---|---|
-| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.4.3-beta.1.exe` — installs into your user folder, no administrator rights needed |
-| macOS (Apple Silicon) | `HSpatialStudio-0.4.3-beta.1-macos-arm64.dmg` — drag the app into the Applications folder |
+| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.5.0.exe` — installs into your user folder, no administrator rights needed |
+| macOS (Apple Silicon) | `HSpatialStudio-0.5.0-macos-arm64.dmg` — drag the app into the Applications folder |
 
 COLMAP and Brush are included, so it works right after installation. With an NVIDIA graphics card, processing runs on the GPU.
 The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
@@ -21,14 +21,12 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 2. Open the app once. When the "cannot be opened" notice appears, click **Done**.
 3. Go to **System Settings › Privacy & Security**, click **"Open Anyway"** near the bottom, then open the app again and enter your password.
 
-## In development (not released yet)
+## What's new in 0.5.0
 
-- **Mesh with photo texture (optional).** Tick "Also make a mesh with photo texture" before starting. After the 3DGS, Studio builds a mesh, fills small holes only where the photos show a closed surface, and textures it from the original photos. The result is in the `mesh` folder (GLB · OBJ + JPG textures · tileset.json): drop the folder onto the H-Spatial map to place it at its real position.
+- **Mesh with photo texture (optional, off by default).** Tick "Also make a mesh with photo texture" before starting. It adds processing time. After the 3DGS, Studio builds a mesh, fills small holes only where the photos show a closed surface, and textures it from the original photos. The result is in the `mesh` folder (GLB · OBJ + JPG textures · tileset.json): drop the folder onto the H-Spatial map to place it at its real position.
 - **Subfolders are read.** Adding a folder now includes photos and videos in its subfolders (for example one folder per flight). Files with the same name in different folders no longer overwrite each other. Hidden folders and earlier Studio result folders are skipped.
 
-## What's new in 0.4.3-beta.1 (pre-release)
-
-This is a pre-release for testing. The latest stable version is still 0.4.2.
+### Also in 0.5.0 (first tested in the 0.4.3-beta.1 pre-release)
 
 - **High quality no longer stops part-way on large sets.** The number of splats is now capped from your graphics memory and photo size (about 4.4 million on a 12 GB GPU with 23 MP photos). Before, a 621-photo bridge set at High stopped at 9,000 of 30,000 steps on an RTX 4080 Laptop GPU (12 GB); now it finishes all 30,000 steps using at most 8.9 GB.
 - **Water and other large flat surfaces are no longer cut out.** The final clean-up removed every very large splat to clear haze, which also deleted river surfaces and wide roofs and left dark blotches. It now removes only large splats outside the flight area or almost transparent ones.
@@ -58,6 +56,8 @@ This is a pre-release for testing. The latest stable version is still 0.4.2.
 - 360° photos/videos (equirectangular 2:1) and raw 360 camera videos (.insv · .OSV).
 - Built-in 3D viewer (keyboard and mouse), and "View in H-Space" for more tools on the web.
 - Map folder (`tiles`) for H-Spatial — drop it onto the map and it lands in place.
+- Optional mesh with photo texture (GLB · OBJ) next to the 3DGS.
+- Folders are read with their subfolders.
 - Windows: per-browser setting to use the discrete graphics card for the web (H-Spatial · H-Space).
 
 ## Included third-party software
