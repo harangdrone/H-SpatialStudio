@@ -298,7 +298,8 @@ def write_tileset(out: Path, root: dict, info: dict, align: dict, name: str):
                              mode=align["mode"], name=name,
                              lat=geo["lat"] if geo else None, lon=geo["lon"] if geo else None,
                              groundUp=-align["groundY"],            # 동북위 좌표에서 지면의 '위' 값
-                             splats=info["count"], shDegree=info["shDegree"]))),
+                             splats=info["count"], shDegree=info["shDegree"],
+                             **{k: align[k] for k in ("capturedAt", "capturedEnd") if align.get(k)}))),
               geometricError=float(max(root["geometricError"] * 2, np.linalg.norm(root["boundingVolume"]["box"][3:12]))),
               root=root)
     if geo:

@@ -23,13 +23,20 @@ from hd_ply import transform_ply
 from hd_tiles import export
 
 
-def finish(sparse: Path, ply: Path, out: Path, photos: Path | None = None, name: str = "3DGS", log=print, up=None):
+def finish(sparse: Path, ply: Path, out: Path, photos: Path | None = None, name: str = "3DGS", log=print, up=None, captured=None):
+    """captured = (가장 이른, 가장 늦은) 촬영 시각 ISO — align.json · PLY comment · tiles · 메시에 capturedAt(·capturedEnd)."""
     out.mkdir(parents=True, exist_ok=True)
     res = solve(sparse, photos, log=log, up=up)
     j = save_transform(res, out / "align.json")
+    if captured and captured[0]:
+        j["capturedAt"] = captured[0]
+        if captured[1] and captured[1][:10] != captured[0][:10]:   # 여러 날에 걸친 촬영
+            j["capturedEnd"] = captured[1]
+        (out / "align.json").write_text(json.dumps(j, ensure_ascii=False, indent=1))
     crop = j["crop"] if j["mode"] == "gps" else None      # GPS 없는(물체 중심) 촬영은 배경을 지우지 않음
     n = transform_ply(ply, out / "model.ply", j["scale"], np.array(j["rotation"]), np.array(j["translation"]),
-                      "aligned by H-Spatial hd-recon (" + j["mode"] + ")", crop=crop)
+                      ["aligned by H-Spatial hd-recon (" + j["mode"] + ")"]
+                      + [k + " " + j[k] for k in ("capturedAt", "capturedEnd") if j.get(k)], crop=crop)
     log(tr(f"[완료] H-Space 용 {out / 'model.ply'} (가우시안 {n:,}개)", f"[done] for H-Space: {out / 'model.ply'} ({n:,} Gaussians)"))
     info = None
     if j["mode"] == "gps":

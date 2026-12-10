@@ -138,6 +138,82 @@ def summary(s):
                 videoGps=sum(1 for v in vids if v.get("gps")), skipped=s["skipped"][:8])
 
 
+# ───────────────────────── 촬영일 ─────────────────────────
+# H-Spatial 이 읽는 형식(웹 assets/js/hd-captured.js): 'YYYY-MM-DDTHH:MM:SS+09:00' — 시간대를 모르면 오프셋 없이.
+_NAME_TIME = re.compile(r"(?<!\d)(20\d{2})(\d{2})(\d{2})_?(\d{2})(\d{2})(\d{2})(?!\d)")
+
+
+def _ok_time(dt) -> bool:
+    import datetime as D
+    a = dt if dt.tzinfo else dt.astimezone()
+    return D.datetime(1990, 1, 1, tzinfo=D.timezone.utc) <= a <= D.datetime.now(D.timezone.utc) + D.timedelta(hours=36)
+
+
+def photo_time(path: Path):
+    """사진 EXIF DateTimeOriginal(+OffsetTimeOriginal) → datetime(시간대를 모르면 naive). 없으면 None."""
+    import datetime as D
+    from PIL import Image
+    try:
+        with Image.open(path) as im:
+            ex = im.getexif()
+            sub = ex.get_ifd(0x8769)
+    except Exception:  # noqa: BLE001
+        return None
+    v = sub.get(0x9003) or sub.get(0x9004) or ex.get(0x0132)
+    m = re.match(r"(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})", str(v or ""))
+    if not m:
+        return None
+    dt = D.datetime(*map(int, m.groups()))
+    off = re.fullmatch(r"([+-])(\d{2}):(\d{2})", str(sub.get(0x9011) or sub.get(0x9010) or "").strip())
+    if off:
+        sign = -1 if off.group(1) == "-" else 1
+        dt = dt.replace(tzinfo=D.timezone(sign * D.timedelta(hours=int(off.group(2)), minutes=int(off.group(3)))))
+    return dt if _ok_time(dt) else None
+
+
+def video_time(path: Path):
+    """영상(MP4·MOV·OSV·insv) 머리의 생성 시각(mvhd, UTC) → 이 컴퓨터 시간대 datetime. 없거나 0 이면 파일 이름
+    (DJI_20251219094537 · VID_20261201_090537 — 카메라 시각, 시간대 모름)."""
+    import datetime as D
+    try:
+        with open(path, "rb") as f:
+            moov = _find_moov(f)
+        i = moov.find(b"mvhd") if moov else -1
+        if i > 0:
+            ver = moov[i + 4]
+            sec = struct.unpack(">Q", moov[i + 8:i + 16])[0] if ver == 1 else struct.unpack(">I", moov[i + 8:i + 12])[0]
+            if sec:
+                dt = (D.datetime(1904, 1, 1, tzinfo=D.timezone.utc) + D.timedelta(seconds=sec)).astimezone()
+                if _ok_time(dt):
+                    return dt
+    except Exception:  # noqa: BLE001
+        pass
+    m = _NAME_TIME.search(path.stem)
+    if m:
+        try:
+            dt = D.datetime(*map(int, m.groups()))
+            return dt if _ok_time(dt) else None
+        except ValueError:
+            return None
+    return None
+
+
+def iso_time(dt) -> str:
+    return dt.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def captured_range(sc: dict):
+    """scan() 결과 → (가장 이른 촬영 시각, 가장 늦은 촬영 시각) ISO 문자열. 못 찾으면 (None, None)."""
+    times = [photo_time(f) for f in sc.get("photos", []) + sc.get("panos", [])]
+    times += [video_time(v["path"]) for v in sc.get("videos", [])]
+    times = [t for t in times if t]
+    if not times:
+        return None, None
+    key = lambda t: t if t.tzinfo else t.astimezone()   # noqa: E731  비교만 이 컴퓨터 시간대로
+    lo, hi = min(times, key=key), max(times, key=key)
+    return iso_time(lo), iso_time(hi)
+
+
 def video_info(path: Path, gps: bool = True):
     try:
         import av

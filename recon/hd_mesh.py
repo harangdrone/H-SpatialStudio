@@ -404,6 +404,11 @@ def write_obj(path: Path, P, F, C):
         np.savetxt(f, F + 1, fmt="f %d %d %d")
 
 
+def captured_of(align: dict) -> dict:
+    """촬영 시각(align.json capturedAt·capturedEnd) — H-Spatial 이 asset.extras.hdGeoref.capturedAt 으로 읽음."""
+    return {k: align[k] for k in ("capturedAt", "capturedEnd") if align.get(k)}
+
+
 def write_tileset(out: Path, P, align: dict, name: str):
     geo = align.get("georef")
     enu = np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1)
@@ -412,7 +417,7 @@ def write_tileset(out: Path, P, align: dict, name: str):
     ts = dict(asset=dict(version="1.1", generator="H-Spatial hd-recon",
                          extras=dict(hdGeoref=dict(mode=align["mode"], name=name, kind="mesh",
                                                    lat=geo["lat"] if geo else None, lon=geo["lon"] if geo else None,
-                                                   groundUp=-align["groundY"]))),
+                                                   groundUp=-align["groundY"], **captured_of(align)))),
               geometricError=float(np.linalg.norm(h) * 2),
               root=dict(boundingVolume=dict(box=[float(x) for x in (*c, h[0], 0, 0, 0, h[1], 0, 0, 0, h[2])]),
                         geometricError=0.0, refine="REPLACE", content=dict(uri="model.glb")))
@@ -475,7 +480,7 @@ def make_mesh(ply: Path, align_json: Path, sparse: Path, images: Path, out: Path
     log(f"   cleaned + simplified: {len(V):,} vertices, {len(F):,} faces")
     geo = align.get("georef")
     extras = dict(hdGeoref=dict(mode=align["mode"], name=name, kind="mesh", lat=geo["lat"] if geo else None,
-                                lon=geo["lon"] if geo else None, groundUp=-align["groundY"],
+                                lon=geo["lon"] if geo else None, groundUp=-align["groundY"], **captured_of(align),
                                 frame="gltf y-up: x=east, y=up, z=south (metres, origin at lat/lon, height 0)"))
     P = write_glb(out / "model.glb", V, F, C, extras)
     write_obj(out / "model.obj", P, F, C)

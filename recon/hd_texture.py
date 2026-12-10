@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from hd_mesh import load_cameras, write_tileset
+from hd_mesh import captured_of, load_cameras, write_tileset
 from hd_tiles import FLIP_X
 
 PAGE = 4096
@@ -410,6 +410,8 @@ def texture_mesh(glb: Path, align_json: Path, sparse: Path, images: Path, cache:
         prims.append(dict(V=Vt[vk], UV=UV[vk], F=rm[fk], tex=k))
     if len(un):
         prims.append(dict(V=Vu, C=Cu, F=Fu, tex=None))
+    if isinstance(extras.get("hdGeoref"), dict):            # 촬영 시각은 align.json 기준으로
+        extras["hdGeoref"].update(captured_of(align))
     write_textured_glb(out / "model.glb", prims, jpgs, extras)
     write_textured_obj(out, prims, npg)
     P_all = (FLIP_X @ V.T).T
@@ -417,7 +419,7 @@ def texture_mesh(glb: Path, align_json: Path, sparse: Path, images: Path, cache:
     geo = align.get("georef")
     (out / "model.json").write_text(json.dumps(dict(mode=align["mode"], name=name, kind="mesh",
         lat=geo["lat"] if geo else None, lon=geo["lon"] if geo else None, groundUp=-align["groundY"],
-        textured=True, pages=npg, cmPerTexel=round(g * 100, 2),
+        textured=True, pages=npg, cmPerTexel=round(g * 100, 2), **captured_of(align),
         frame="gltf y-up: x=east, y=up, z=south (metres, origin at lat/lon, height 0)"), ensure_ascii=False, indent=1))
     info = dict(faces=len(F), textured=int(len(tex)), pages=npg, cmPerTexel=round(g * 100, 2), seconds=round(time.time() - t0, 1),
                 glbBytes=(out / "model.glb").stat().st_size)

@@ -97,7 +97,7 @@ def big_mask(log_scale: np.ndarray, crop: dict | None, ratio: float = 0.02, xyz:
     return ~(big & (outside | faint))
 
 
-def transform_ply(src: Path, dst: Path, s: float, R: np.ndarray, t: np.ndarray, comment: str = "", crop: dict | None = None):
+def transform_ply(src: Path, dst: Path, s: float, R: np.ndarray, t: np.ndarray, comment="", crop: dict | None = None):
     props, D, comments = read_ply(src)
     ix = {p: i for i, p in enumerate(props)}
     if crop:
@@ -132,8 +132,9 @@ def transform_ply(src: Path, dst: Path, s: float, R: np.ndarray, t: np.ndarray, 
                 c[:, o:o + w] = c[:, o:o + w] @ M.T
                 o += w
             D[:, cols] = c
-    comments = [c for c in comments if "Vertical axis" not in c]
-    if comment:
-        comments.append("comment " + comment)
+    comments = [c for c in comments if "Vertical axis" not in c and not c.startswith(("comment capturedAt", "comment capturedEnd"))]
+    for c in ([comment] if isinstance(comment, str) else comment):   # 여러 줄(촬영 시각 'capturedAt …' 등)도 받음
+        if c:
+            comments.append("comment " + c)
     write_ply(dst, props, D, comments)
     return len(D)

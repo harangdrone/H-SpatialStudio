@@ -243,6 +243,10 @@ class Job:
         stems = media.unique_stems(photos + panos + [v["path"] for v in videos])   # 하위 폴더의 같은 파일 이름이 겹치지 않게
         for k in sc["skipped"]:
             self.log(tr("   건너뜀: ", "   skipped: ") + k)
+        self.captured = media.captured_range(sc)                # 촬영일 — 결과(tileset·PLY·메시)에 적어 H-Spatial 이 읽음
+        if self.captured[0]:
+            a, b = self.captured
+            self.log(tr("   촬영 시각 ", "   Captured ") + a + ("" if a[:10] == b[:10] else " ~ " + b))
         if not (photos or panos or videos):
             raise RuntimeError(tr("사진이나 영상이 없습니다", "No photos or videos found"))
         raws = [v for v in videos if v.get("raw360")]
@@ -741,7 +745,8 @@ class Job:
 
         # 7 마무리
         self.begin("finish")
-        j, info = finish(s0, final, self.out, img if use_gps else None, self.name, log=lambda m: self.log("   " + m), up=up)
+        j, info = finish(s0, final, self.out, img if use_gps else None, self.name, log=lambda m: self.log("   " + m), up=up,
+                         captured=getattr(self, "captured", None))
         self.result = dict(model=str(self.out / "model.ply"), tiles=str(self.out / "tiles") if info else None,
                            mode=j["mode"], splats=info["count"] if info else None, georef=j.get("georef"))
         self.end("finish")
