@@ -304,7 +304,7 @@ def write_tileset(out: Path, root: dict, info: dict, align: dict, name: str):
               root=root)
     if geo:
         ts["root"]["transform"] = enu_to_ecef_matrix(geo["lat"], geo["lon"], 0.0).T.flatten().tolist()  # 열 우선
-    (out / "tileset.json").write_text(json.dumps(ts, ensure_ascii=False, indent=1))
+    (out / "tileset.json").write_text(json.dumps(ts, ensure_ascii=False, indent=1), encoding="utf-8")
     return ts
 
 
@@ -313,7 +313,7 @@ def export(ply: Path, align_json: Path, out: Path, name: str = "3DGS", max_sh: i
     out.mkdir(parents=True, exist_ok=True)
     for f in list(out.glob("t*.glb")) + [out / "splats.glb"]:
         f.unlink(missing_ok=True)
-    align = json.loads(align_json.read_text())
+    align = json.loads(align_json.read_text(encoding="utf-8"))
     S = load_splats(ply, max_sh=max_sh, crop=align.get("crop"))
     root, st = build_tiles(S, out, leaf_max=leaf_max, node_max=leaf_max, log=log)
     info = dict(count=len(S["pos"]), shDegree=S["deg"], bytes=st["bytes"], tiles=st["tiles"],

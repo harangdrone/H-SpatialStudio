@@ -32,7 +32,7 @@ def finish(sparse: Path, ply: Path, out: Path, photos: Path | None = None, name:
         j["capturedAt"] = captured[0]
         if captured[1] and captured[1][:10] != captured[0][:10]:   # 여러 날에 걸친 촬영
             j["capturedEnd"] = captured[1]
-        (out / "align.json").write_text(json.dumps(j, ensure_ascii=False, indent=1))
+        (out / "align.json").write_text(json.dumps(j, ensure_ascii=False, indent=1), encoding="utf-8")
     crop = j["crop"] if j["mode"] == "gps" else None      # GPS 없는(물체 중심) 촬영은 배경을 지우지 않음
     n = transform_ply(ply, out / "model.ply", j["scale"], np.array(j["rotation"]), np.array(j["translation"]),
                       ["aligned by H-Spatial hd-recon (" + j["mode"] + ")"]

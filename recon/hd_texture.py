@@ -253,7 +253,7 @@ def texture_mesh(glb: Path, align_json: Path, sparse: Path, images: Path, cache:
     from PIL import Image
     t0 = time.time()
     out.mkdir(parents=True, exist_ok=True)
-    align = json.loads(Path(align_json).read_text())
+    align = json.loads(Path(align_json).read_text(encoding="utf-8"))
     cams = load_cameras(sparse, align)
     V, F, C, extras = read_glb(glb)
     z_ = np.load(cache)
@@ -420,7 +420,7 @@ def texture_mesh(glb: Path, align_json: Path, sparse: Path, images: Path, cache:
     (out / "model.json").write_text(json.dumps(dict(mode=align["mode"], name=name, kind="mesh",
         lat=geo["lat"] if geo else None, lon=geo["lon"] if geo else None, groundUp=-align["groundY"],
         textured=True, pages=npg, cmPerTexel=round(g * 100, 2), **captured_of(align),
-        frame="gltf y-up: x=east, y=up, z=south (metres, origin at lat/lon, height 0)"), ensure_ascii=False, indent=1))
+        frame="gltf y-up: x=east, y=up, z=south (metres, origin at lat/lon, height 0)"), ensure_ascii=False, indent=1), encoding="utf-8")
     info = dict(faces=len(F), textured=int(len(tex)), pages=npg, cmPerTexel=round(g * 100, 2), seconds=round(time.time() - t0, 1),
                 glbBytes=(out / "model.glb").stat().st_size)
     log(f"   done {info}")
@@ -488,11 +488,11 @@ def write_textured_glb(path: Path, prims, jpgs, extras: dict):
 
 def write_textured_obj(out: Path, prims, npg: int):
     """glTF 와 같은 좌표(y-up). 재질 texture_k(jpg), 사진 없는 면은 'v x y z r g b' 꼭짓점 색."""
-    with open(out / "model.mtl", "w") as m:
+    with open(out / "model.mtl", "w", encoding="utf-8") as m:
         for k in range(npg):
             m.write(f"newmtl texture_{k}\nKa 1 1 1\nKd 1 1 1\nillum 0\nmap_Kd texture_{k}.jpg\n\n")
         m.write("newmtl vertex_colour\nKa 1 1 1\nKd 1 1 1\nillum 0\n")
-    with open(out / "model.obj", "w") as f:
+    with open(out / "model.obj", "w", encoding="utf-8") as f:
         f.write("# H-Spatial hd-recon textured mesh — y-up (x=east, y=up, z=south), metres; georef in model.json\nmtllib model.mtl\n")
         nv = nt = 0
         for p in prims:

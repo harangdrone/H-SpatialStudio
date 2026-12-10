@@ -228,7 +228,7 @@ class Job:
             self.log(tr("오류: ", "Error: ") + str(e))
         finally:
             (self.out / "timing.json").write_text(json.dumps(dict(preset=self.preset_key, timing=self.timing, total=time.time() - self.t0,
-                                                                  state=self.state), ensure_ascii=False, indent=1))
+                                                                  state=self.state), ensure_ascii=False, indent=1), encoding="utf-8")
 
     def _prepare(self, img: Path, P: dict):
         """입력 폴더의 사진·영상·360 을 work/images 아래 COLMAP 용 사진으로."""

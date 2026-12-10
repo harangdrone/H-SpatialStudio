@@ -398,7 +398,7 @@ def write_glb(path: Path, V, F, C, extras: dict):
 
 def write_obj(path: Path, P, F, C):
     """glTF 와 같은 좌표(y-up: x=동, y=위, z=남), 꼭짓점 색은 'v x y z r g b' 확장."""
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write("# H-Spatial hd-recon mesh — y-up (x=east, y=up, z=south), metres; georef in model.json\n")
         np.savetxt(f, np.concatenate([P, C], 1), fmt="v %.4f %.4f %.4f %.3f %.3f %.3f")
         np.savetxt(f, F + 1, fmt="f %d %d %d")
@@ -423,7 +423,7 @@ def write_tileset(out: Path, P, align: dict, name: str):
                         geometricError=0.0, refine="REPLACE", content=dict(uri="model.glb")))
     if geo:
         ts["root"]["transform"] = enu_to_ecef_matrix(geo["lat"], geo["lon"], 0.0).T.flatten().tolist()
-    (out / "tileset.json").write_text(json.dumps(ts, ensure_ascii=False, indent=1))
+    (out / "tileset.json").write_text(json.dumps(ts, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def make_mesh(ply: Path, align_json: Path, sparse: Path, images: Path, out: Path, name: str = "3DGS", voxel: float | None = None,
@@ -431,7 +431,7 @@ def make_mesh(ply: Path, align_json: Path, sparse: Path, images: Path, out: Path
               fill_holes: float = 30.0, log=print):
     t0 = time.time()
     out.mkdir(parents=True, exist_ok=True)
-    align = json.loads(align_json.read_text())
+    align = json.loads(align_json.read_text(encoding="utf-8"))
     cams = load_cameras(sparse, align)
     crop = align.get("crop")
     pos, cov, opa = load_gaussians(ply)
@@ -484,7 +484,7 @@ def make_mesh(ply: Path, align_json: Path, sparse: Path, images: Path, out: Path
                                 frame="gltf y-up: x=east, y=up, z=south (metres, origin at lat/lon, height 0)"))
     P = write_glb(out / "model.glb", V, F, C, extras)
     write_obj(out / "model.obj", P, F, C)
-    (out / "model.json").write_text(json.dumps(extras["hdGeoref"], ensure_ascii=False, indent=1))
+    (out / "model.json").write_text(json.dumps(extras["hdGeoref"], ensure_ascii=False, indent=1), encoding="utf-8")
     write_tileset(out, P, align, name)
     info = dict(vertices=len(V), faces=len(F), seconds=round(time.time() - t0, 1),
                 glbBytes=(out / "model.glb").stat().st_size, objBytes=(out / "model.obj").stat().st_size)

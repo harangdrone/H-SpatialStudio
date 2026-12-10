@@ -47,7 +47,7 @@ def read_ply(path: Path):
         while not head.endswith(b"end_header\n"):
             head += f.readline()
         props, n = [], 0
-        for line in head.decode("latin1").splitlines():
+        for line in head.decode("utf-8", "replace").splitlines():
             p = line.split()
             if p[:2] == ["element", "vertex"]:
                 n = int(p[2])
@@ -58,7 +58,7 @@ def read_ply(path: Path):
             elif p and p[0] == "format" and p[1] != "binary_little_endian":
                 raise ValueError("binary_little_endian PLY 만 지원")
         data = np.fromfile(f, dtype="<f4", count=n * len(props)).reshape(n, len(props))
-    comments = [l for l in head.decode("latin1").splitlines() if l.startswith("comment")]
+    comments = [l for l in head.decode("utf-8", "replace").splitlines() if l.startswith("comment")]
     return props, data, comments
 
 
@@ -66,7 +66,7 @@ def write_ply(path: Path, props, data, comments=()):
     head = ["ply", "format binary_little_endian 1.0", *comments, f"element vertex {len(data)}",
             *[f"property float {p}" for p in props], "end_header"]
     with open(path, "wb") as f:
-        f.write(("\n".join(head) + "\n").encode())
+        f.write(("\n".join(head) + "\n").encode("utf-8"))
         data.astype("<f4").tofile(f)
 
 

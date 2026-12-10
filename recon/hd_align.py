@@ -224,7 +224,7 @@ def save_transform(res, path: Path):
              mode=res["mode"], scale=res["s"], rotation=res["R"].tolist(), translation=list(map(float, res["t"])),
              groundY=res["groundY"], camHeightAboveGround=res["camHeightAboveGround"], crop=res.get("crop"),
              georef=res["georef"])
-    path.write_text(json.dumps(j, ensure_ascii=False, indent=1))
+    path.write_text(json.dumps(j, ensure_ascii=False, indent=1), encoding="utf-8")
     return j
 
 
