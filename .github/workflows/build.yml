@@ -2,6 +2,8 @@ name: Build
 
 # 설치 파일 만들기 — 윈도(Inno Setup .exe) · 맥(.dmg), COLMAP · Brush 포함.
 # main 에 push 하거나 Actions 탭에서 직접 실행 → Artifacts. v* 태그를 push 하면 GitHub Releases 에도 올림(v0.4.0-beta.1 처럼 '-' 가 있으면 사전 배포판).
+# 윈도·맥은 서로 따로 끝나고 따로 릴리스에 올림 — 맥이 실패해도 윈도 결과·릴리스는 그대로.
+# 맥 job 이 실패하면(호스트 러너를 못 얻는 일 포함) 다시 돌리지 말고 맥에서 scripts/build_mac.sh --upload <태그> 로 올림(README.md "Release builds").
 on:
   workflow_dispatch:
   push:
@@ -21,9 +23,13 @@ jobs:
         include:
           - os: windows-latest
             out: "dist/HSpatialStudio-Setup-*.exe"
-          - os: macos-latest
+            optional: false
+          - os: macos-15
             out: "dist/HSpatialStudio-*.dmg"
+            optional: true
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    continue-on-error: ${{ matrix.optional }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

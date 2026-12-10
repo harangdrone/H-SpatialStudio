@@ -50,6 +50,7 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Your f
 | `recon/` | Finishing step — levelling, GPS position, real-world scale, cleanup, 3D Tiles for the map (numpy only). `hd_i18n.py` picks English or Korean messages |
 | `app/README.ko.md`, `app/THIRD_PARTY.ko.md` | Korean copies, installed next to the English ones |
 | `.github/workflows/build.yml` | Builds the Windows and macOS installers; `v*` tags are published to Releases |
+| `scripts/build_mac.sh` | Builds the macOS DMG on a local Mac in a clean environment (fallback when the Actions macOS job fails) |
 
 ## Development
 
@@ -62,6 +63,18 @@ HD_STUDIO_STEPS=1500 .venv/bin/python app/studio.py   # testing: fewer training 
 # Engines: put them in app/engines/, or set HD_COLMAP · HD_BRUSH, or have them on PATH
 .venv/bin/pip install pyinstaller && .venv/bin/python app/build.py --engines --installer
 ```
+
+## Release builds
+
+- Windows and macOS build as separate jobs. A failed macOS job does not block the Windows installer or its upload to the release.
+- If the Actions macOS job fails once (including "job was not acquired by Runner"), do not re-run it. Build the DMG on a Mac instead:
+
+```bash
+scripts/build_mac.sh                  # build and test only → dist/local-mac/HSpatialStudio-<version>-macos-arm64.dmg
+scripts/build_mac.sh --upload v0.5.1  # build, test, then attach the DMG to that existing release
+```
+
+- The script builds `git archive HEAD` (committed files only) in a new temporary folder, with a fresh virtual environment from python.org Python 3.12 and the package versions in `app/requirements-macos.lock` (`--update-lock` to refresh). It runs the same smoke test as Actions and stops if the app contains the local home folder path.
 
 ## License
 
