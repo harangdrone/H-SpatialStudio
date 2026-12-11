@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from hd_align import ecef2enu_mat, geo2ecef
+from hd_lod import build_lod, lod_to_rad
 from hd_ply import big_mask, crop_mask, read_ply, sh_rotation
 
 FLIP_X = np.diag([1.0, -1.0, -1.0])
@@ -146,66 +147,67 @@ def _box(enu):
     return [float(v) for v in (*c, h[0], 0, 0, 0, h[1], 0, 0, 0, h[2])], hi - lo
 
 
-def _pick(S, idx, k, rng):
-    """위 단계용 줄인 묶음: 크고 불투명한 가우시안일수록 잘 뽑히는 가중 무작위 추출(중복 없음)."""
-    if k >= len(idx):
-        return idx
-    ls = np.sort(S["lsc"][idx], 1)
-    w = S["opa"][idx] * np.exp(ls[:, 1] + ls[:, 2]) + 1e-12      # 불투명도 × 가장 넓은 단면 넓이
-    key = np.log(rng.random(len(idx)) + 1e-300) / w                 # Efraimidis–Spirakis
-    return np.sort(idx[np.argpartition(-key, k)[:k]])
+def build_tiles(S: dict, out: Path, leaf_max: int = 300_000, log=None, lod: dict | None = None):
+    """가우시안 단계(hd_lod.build_lod)를 단계형 타일(REPLACE)로.
+    - 위치를 개수 가운데에서 둘씩 나눈 균형 이진 트리 — 잎 타일 = 원본(타일당 leaf_max 이하, 합 = 원본 수).
+    - 위 타일 = 바로 아래 두 타일의 가우시안을 둘씩 합친 것(개수 1/2) → 단계마다 타일 크기가 같고, 각 단계가 장면 전체.
+    반환 (뿌리 타일, 통계, lod)."""
+    lod = lod or build_lod(S, leaf_max=leaf_max, log=log)
+    D, levels = lod["depth"], lod["levels"]
+    stats = dict(tiles=0, maxPerTile=0, bytes=0, levels=D + 1)
+    deg = S["deg"]
 
-
-def build_tiles(S: dict, out: Path, leaf_max: int = 300_000, node_max: int = 300_000, reduce: int = 4, log=None):
-    """가우시안을 위치로 나눈 단계형 타일(REPLACE).
-    - 잎 타일: 원본 가우시안을 겹치지 않게 나눠 담음(타일당 leaf_max 이하, 전체 합 = 원본 수).
-    - 위 단계: 그 아래 전체에서 크고 불투명한 가우시안 위주로 1/reduce(최대 node_max)만 담은 미리보기.
-    나누기는 잡티를 뺀 범위의 가운데에서, 넓게 퍼진 축(가로 2축, 높은 장면은 높이까지)만 — 드론 장면은 사실상 쿼드트리.
-    가운데가 빽빽하면 그 칸만 더 깊게 나뉨."""
-    rng = np.random.default_rng(7)
-    enu = _enu(S["pos"])
-    stats = dict(tiles=0, maxPerTile=0, bytes=0, levels=0)
-
-    def node(idx, path, depth):
-        e = enu[idx]
-        box, ext = _box(e)
-        stats["levels"] = max(stats["levels"], depth + 1)
-        t = dict(boundingVolume=dict(box=box))
-        if len(idx) <= leaf_max:
-            sel, kids = idx, []
-            t["geometricError"] = 0.0
+    def node(k, j, path):
+        L = levels[k]
+        lo, hi = lod["tiles"][k][j]
+        idx = np.arange(lo, hi)
+        e = _enu(L["pos"][idx])
+        if k == 0:
+            kids = []
+            elo, ehi = e.min(0), e.max(0)
         else:
-            rlo, rhi = np.percentile(e, 1, axis=0), np.percentile(e, 99, axis=0)   # 잡티를 뺀 범위로 나눌 축·가운데
-            rext = rhi - rlo
-            axes = [a for a in range(3) if rext[a] > 0 and rext[a] >= 0.5 * rext.max()]
-            mid = (rlo + rhi) / 2
-            code = np.zeros(len(idx), np.int64)
-            for a in axes:
-                code = code * 2 + (e[:, a] >= mid[a])
-            parts = [idx[code == c] for c in range(1 << len(axes))]
-            if max(len(p) for p in parts) == len(idx):                 # 한 칸에 다 몰리면 순서로 반 나눔
-                o = np.argsort(e[:, int(np.argmax(ext))], kind="stable"); h = len(idx) // 2
-                parts = [idx[o[:h]], idx[o[h:]]]
-            kids = [node(p, path + str(i), depth + 1) for i, p in enumerate(parts) if len(p)]
-            k = min(node_max, max(1, len(idx) // reduce))
-            sel = _pick(S, idx, k, rng)
+            kids = [node(k - 1, 2 * j + i, path + str(i)) for i in range(2) if 2 * j + i < len(lod["tiles"][k - 1])]
+            elo = np.minimum.reduce([c["_lo"] for c in kids] + [e.min(0)])
+            ehi = np.maximum.reduce([c["_hi"] for c in kids] + [e.max(0)])
+        c, h = (elo + ehi) / 2, np.maximum((ehi - elo) / 2, 0.01)
+        t = dict(boundingVolume=dict(box=[float(v) for v in (*c, h[0], 0, 0, 0, h[1], 0, 0, 0, h[2])]))
+        if kids:
+            ext = np.percentile(e, 99, axis=0) - np.percentile(e, 1, axis=0)
             s2 = np.sort(ext)[1:]                                      # 넓은 두 축 → 평균 간격
-            spacing = float(np.sqrt(s2[0] * s2[1] / k)) if s2[0] > 0 else float(ext.max() / np.sqrt(k))
-            t["geometricError"] = max(4 * spacing, 1.5 * max(c["geometricError"] for c in kids))
+            n = max(len(idx), 1)
+            spacing = float(np.sqrt(s2[0] * s2[1] / n)) if s2[0] > 0 else float(ext.max() / np.sqrt(n))
+            t["geometricError"] = max(4 * spacing, 1.5 * max(c2["geometricError"] for c2 in kids))
+        else:
+            t["geometricError"] = 0.0
         name = f"t{path}.glb"
-        stats["bytes"] += write_glb(out / name, S, sel)
+        stats["bytes"] += write_glb(out / name, dict(L, deg=deg), idx)
         stats["tiles"] += 1
-        stats["maxPerTile"] = max(stats["maxPerTile"], len(sel))
+        stats["maxPerTile"] = max(stats["maxPerTile"], len(idx))
         if log:
-            log(f"   tile {name}: {len(sel):,}")
+            log(f"   tile {name}: {len(idx):,}")
         t["refine"] = "REPLACE"
         t["content"] = dict(uri=name)
         if kids:
+            for c2 in kids:
+                c2.pop("_lo"); c2.pop("_hi")
             t["children"] = kids
+        t["_lo"], t["_hi"] = elo, ehi
         return t
 
-    root = node(np.arange(len(enu)), "", 0)
-    return root, stats
+    root = node(D, 0, "")
+    root.pop("_lo"); root.pop("_hi")
+    return root, stats, lod
+
+
+def to_ply_frame(pos, rot_xyzw, sh):
+    """지도용 glTF 좌표(x=동, y=위, z=남) → 원래 PLY 좌표(x=동, y=아래, z=북) — X축 180° 회전을 되돌림(자기 자신이 역)."""
+    pos = pos @ FLIP_X
+    q = np.stack([rot_xyzw[:, 3], rot_xyzw[:, 0], rot_xyzw[:, 1], rot_xyzw[:, 2]])
+    q = _quat_mul(np.array([0.0, 1.0, 0.0, 0.0]), q)
+    rot = np.stack([q[1], q[2], q[3], q[0]], 1)
+    Ms = sh_rotation(FLIP_X)
+    sh = [np.einsum("ij,njc->nic", Ms[l], b).astype(np.float32) for l, b in enumerate(sh)]
+    return pos.astype(np.float32), rot, sh
 
 
 def ply_to_glb_uncompressed(ply: Path, glb: Path, max_sh: int = 3, min_opacity: float = 0.0):
@@ -308,18 +310,34 @@ def write_tileset(out: Path, root: dict, info: dict, align: dict, name: str):
     return ts
 
 
-def export(ply: Path, align_json: Path, out: Path, name: str = "3DGS", max_sh: int = 3, leaf_max: int = 300_000, log=None):
-    """정렬된 PLY → tiles/ (tileset.json + t*.glb). 예전 단일 파일(splats.glb)과 지난 타일은 지움."""
+def export(ply: Path, align_json: Path, out: Path, name: str = "3DGS", max_sh: int = 3, leaf_max: int = 300_000, log=None,
+           rad: Path | None = None):
+    """정렬된 PLY → tiles/ (tileset.json + t*.glb) + RAD(단계 트리를 담은 한 파일, 기본 tiles 옆 model.rad).
+    예전 단일 파일(splats.glb)과 지난 타일은 지움. rad=False 면 RAD 를 안 만듦."""
     out.mkdir(parents=True, exist_ok=True)
     for f in list(out.glob("t*.glb")) + [out / "splats.glb"]:
         f.unlink(missing_ok=True)
     align = json.loads(align_json.read_text(encoding="utf-8"))
     S = load_splats(ply, max_sh=max_sh, crop=align.get("crop"))
-    root, st = build_tiles(S, out, leaf_max=leaf_max, node_max=leaf_max, log=log)
+    root, st, lod = build_tiles(S, out, leaf_max=leaf_max, log=log)
     info = dict(count=len(S["pos"]), shDegree=S["deg"], bytes=st["bytes"], tiles=st["tiles"],
                 maxPerTile=st["maxPerTile"], levels=st["levels"])
+    if rad is not False:
+        rad = Path(rad) if rad else out.parent / "model.rad"
+        r = lod_to_rad(lod, rad, to_ply_frame, comment=f"H-Spatial Studio · {name} · PLY axes (x=east, y=down, z=north)")
+        info["rad"] = dict(path=str(rad), count=r["count"], bytes=r["bytes"])
+        if log:
+            log(f"   RAD {rad.name}: {r['count']:,} ({r['bytes'] / 1e6:.0f} MB)")
     write_tileset(out, root, info, align, name)
     return info
+
+
+def export_rad(ply: Path, rad: Path, max_sh: int = 3, leaf_max: int = 300_000, name: str = "3DGS", log=None) -> dict:
+    """지도용 타일 없이 RAD 만(GPS 없는 촬영 — H-Space 용). 좌표·트리는 export 와 같음."""
+    S = load_splats(ply, max_sh=max_sh)
+    lod = build_lod(S, leaf_max=leaf_max)
+    r = lod_to_rad(lod, rad, to_ply_frame, comment=f"H-Spatial Studio · {name} · PLY axes (x=east, y=down, z=north)")
+    return dict(path=str(rad), count=r["count"], bytes=r["bytes"])
 
 
 if __name__ == "__main__":
@@ -331,5 +349,7 @@ if __name__ == "__main__":
     ap.add_argument("--name", default="3DGS")
     ap.add_argument("--max-sh", type=int, default=3, help="색 정보(SH) 차수 0–3, 기본 3")
     ap.add_argument("--tile-max", type=int, default=300_000, help="타일 하나의 최대 가우시안 수")
+    ap.add_argument("--rad", type=Path, default=None, help="RAD 파일 경로(기본 tiles 옆 model.rad)")
+    ap.add_argument("--no-rad", action="store_true", help="RAD 를 만들지 않음")
     a = ap.parse_args()
-    print(export(a.ply, a.align, a.out, a.name, a.max_sh, a.tile_max, log=print))
+    print(export(a.ply, a.align, a.out, a.name, a.max_sh, a.tile_max, log=print, rad=False if a.no_rad else a.rad))

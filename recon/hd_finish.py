@@ -20,7 +20,7 @@ import numpy as np
 from hd_align import save_transform, solve
 from hd_i18n import tr
 from hd_ply import transform_ply
-from hd_tiles import export
+from hd_tiles import export, export_rad
 
 
 def finish(sparse: Path, ply: Path, out: Path, photos: Path | None = None, name: str = "3DGS", log=print, up=None, captured=None):
@@ -42,8 +42,12 @@ def finish(sparse: Path, ply: Path, out: Path, photos: Path | None = None, name:
     if j["mode"] == "gps":
         info = export(out / "model.ply", out / "align.json", out / "tiles", name=name)
         log(tr(f"[완료] H-Spatial 지도용 {out / 'tiles'} (가우시안 {info['count']:,}개, 타일 {info['tiles']}개, {info['bytes'] / 1e6:.0f} MB)", f"[done] for the H-Spatial map: {out / 'tiles'} ({info['count']:,} Gaussians, {info['tiles']} tiles, {info['bytes'] / 1e6:.0f} MB)"))
+        rad = info.get("rad")
     else:
         log(tr("[안내] 사진에 GPS 가 없어 지도용 폴더는 만들지 않았습니다 (H-Space 에서 보기)", "[note] no GPS in the photos, so no map folder was made (view it in H-Space)"))
+        rad = export_rad(out / "model.ply", out / "model.rad", name=name)
+    if rad:
+        log(tr(f"[완료] 단계형(LOD) 3DGS {out / 'model.rad'} (노드 {rad['count']:,}개, {rad['bytes'] / 1e6:.0f} MB)", f"[done] LOD 3DGS: {out / 'model.rad'} ({rad['count']:,} nodes, {rad['bytes'] / 1e6:.0f} MB)"))
     return j, info
 
 

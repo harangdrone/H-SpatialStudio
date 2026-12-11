@@ -748,6 +748,7 @@ class Job:
         j, info = finish(s0, final, self.out, img if use_gps else None, self.name, log=lambda m: self.log("   " + m), up=up,
                          captured=getattr(self, "captured", None))
         self.result = dict(model=str(self.out / "model.ply"), tiles=str(self.out / "tiles") if info else None,
+                           rad=str(self.out / "model.rad") if (self.out / "model.rad").exists() else None,
                            mode=j["mode"], splats=info["count"] if info else None, georef=j.get("georef"))
         self.end("finish")
 
