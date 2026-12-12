@@ -426,6 +426,52 @@ def write_tileset(out: Path, P, align: dict, name: str):
     (out / "tileset.json").write_text(json.dumps(ts, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def total_ram() -> int:
+    """이 컴퓨터의 전체 메모리(바이트). 모르면 16 GB 로 봄."""
+    import os
+    import sys
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                            ("avail", ctypes.c_ulonglong), ("tp", ctypes.c_ulonglong), ("ap", ctypes.c_ulonglong),
+                            ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong), ("ave", ctypes.c_ulonglong)]
+            m = MS(); m.len = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            return int(m.total)
+        return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+    except Exception:  # noqa: BLE001
+        return 16 << 30
+
+
+BYTES_PER_CELL = 220          # TSDF 칸 하나가 합치기·면 만들기 중 가장 많이 쓰는 메모리(열쇠·누적값·정렬 사본 포함, 어림)
+MAX_FUSE_CAMS = 600           # 깊이를 합칠 사진 수 상한 — 360 펼친 사진(원본 1장 → 7장)은 서로 많이 겹쳐 다 쓸 필요 없음
+
+
+def plan_mesh(pos, cams, camh: float, crop, voxel: float, ram: int | None = None, max_cams: int = MAX_FUSE_CAMS):
+    """미리 크기 추정 → (칸 크기, 쓸 사진, 추정 칸 수, 메모리 예산). 칸 수 ≈ 표면 넓이 / 칸² × 띠 두께(7칸).
+    표면 넓이는 가우시안이 있는 1 m 칸 수로 어림(카메라에서 4 × 촬영 높이 안, 정리 범위 안)."""
+    ram = ram or total_ram()
+    budget = 0.4 * ram
+    C = np.array([c["C"] for c in cams])
+    P = pos
+    if crop:
+        cx, cz = crop["centerXZ"]
+        P = P[np.hypot(P[:, 0] - cx, P[:, 2] - cz) <= crop["radius"]]
+    from scipy.spatial import cKDTree
+    near, _ = cKDTree(C).query(P, k=1, distance_upper_bound=4 * camh)
+    P = P[np.isfinite(near)]
+    area = len(np.unique(np.floor(P).astype(np.int64), axis=0)) if len(P) else 1
+    est = lambda v: 7 * area / v ** 2
+    v = voxel
+    if est(v) * BYTES_PER_CELL > budget:
+        v = float(np.ceil(np.sqrt(7 * area * BYTES_PER_CELL / budget) * 100) / 100)
+    use = cams if len(cams) <= max_cams else [cams[i] for i in np.linspace(0, len(cams) - 1, max_cams).round().astype(int)]
+    return v, use, int(est(v)), budget
+
+
 def make_mesh(ply: Path, align_json: Path, sparse: Path, images: Path, out: Path, name: str = "3DGS", voxel: float | None = None,
               width: int = 640, target_faces: int = 1_000_000, keep_cache: bool = False, min_views: float = 1.0,
               fill_holes: float = 30.0, log=print):
@@ -439,6 +485,13 @@ def make_mesh(ply: Path, align_json: Path, sparse: Path, images: Path, out: Path
     camh = align.get("camHeightAboveGround") or 100.0
     if not voxel:                                             # 촬영 높이에 맞춘 칸 크기(낮게 찍으면 더 촘촘히)
         voxel = float(np.clip(round(camh * 0.005, 2), 0.05, 0.5))
+    # 미리 크기 추정 — 낮게 넓은 곳을 찍으면(360 FPV 10 m, 반경 270 m) 칸이 수억 개로 메모리가 모자라 몇 시간 뒤 실패함
+    v0, n_all = voxel, len(cams)
+    voxel, cams, n_est, budget = plan_mesh(pos, cams, camh, crop, voxel)
+    if voxel > v0:
+        log(f"   voxel {v0} m → {voxel} m to fit memory (about {n_est / 1e6:.0f} M cells, budget {budget / 2 ** 30:.1f} GB)")
+    if len(cams) < n_all:
+        log(f"   using {len(cams)} of {n_all} cameras for depth fusion")
     zmin, zmax = 0.05 * camh, 4 * camh
     origin = pos.min(0) - 10 * voxel
     tsdf = SparseTSDF(voxel, 3 * voxel, origin)              # 폭을 넓히면 구멍은 줄지만 전선·난간 같은 디테일이 뭉개짐
