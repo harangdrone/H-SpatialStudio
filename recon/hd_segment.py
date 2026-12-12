@@ -132,16 +132,35 @@ def download_models(mdir: Path, log=print, check=lambda: None, tries: int = 5):
 class Labeller:
     """사진 → 2D 분류 마스크(uint8, 0 = 아무 것도 안 잡힘)."""
 
-    def __init__(self, mdir: Path, threads: int = 0):
+    def __init__(self, mdir: Path, threads: int = 0, provider: str = "auto", log=print):
+        """provider: auto(설치된 onnxruntime 판에 있는 GPU 실행기 → CPU) | cpu | dml | cuda.
+        pip 의 onnxruntime(CPU 판)에는 GPU 실행기가 없음 — DirectML 은 onnxruntime-directml, CUDA 는 onnxruntime-gpu 판이 필요."""
         import onnxruntime as ort
         so = ort.SessionOptions()
         if threads:
             so.intra_op_num_threads = threads
-        pv = [p for p in ("CUDAExecutionProvider", "DmlExecutionProvider") if p in ort.get_available_providers()] + ["CPUExecutionProvider"]
+        have = ort.get_available_providers()
+        want = {"cpu": [], "dml": ["DmlExecutionProvider"], "cuda": ["CUDAExecutionProvider"]}.get(
+            provider, ["CUDAExecutionProvider", "DmlExecutionProvider"])   # CoreML 은 검출기 모양을 못 받아 뺌
+        pv = [p for p in want if p in have] + ["CPUExecutionProvider"]
+        if "DmlExecutionProvider" in pv:                   # DirectML 은 메모리 패턴·병렬 실행을 못 씀(ONNX Runtime 문서)
+            so.enable_mem_pattern = False
+            so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        if "CUDAExecutionProvider" in pv and hasattr(ort, "preload_dlls"):
+            try:                                           # pip 의 nvidia-* 꾸러미로 깐 CUDA·cuDNN DLL 을 먼저 불러 둠(윈도)
+                ort.preload_dlls()
+            except Exception:  # noqa: BLE001
+                pass
+        if provider in ("dml", "cuda") and len(pv) == 1:
+            log(f"{provider} requested but this onnxruntime has only {', '.join(have)} — using CPU")
         self.gd = ort.InferenceSession(str(mdir / "gd.onnx"), so, providers=pv)
         self.enc = ort.InferenceSession(str(mdir / "vision_encoder.onnx"), so, providers=pv)
         self.dec = ort.InferenceSession(str(mdir / "prompt_encoder_mask_decoder.onnx"), so, providers=pv)
         self.SH, self.SW = self.gd.get_inputs()[0].shape[2:]
+        self.used = self.gd.get_providers()[0]
+        log(f"onnxruntime {ort.__version__} ({', '.join(have)}) — running on {self.used}"
+            + ("" if all(x.get_providers()[0] == self.used for x in (self.enc, self.dec)) else
+               f" (segmenter: {self.enc.get_providers()[0]} / {self.dec.get_providers()[0]})"))
 
     def detect(self, img):
         from PIL import Image
@@ -220,10 +239,9 @@ def load_views(sparse: Path, align: dict):
     return out
 
 
-def vote_view(xyz, cov, opa, cam, lab, vote, chunk: int = 1 << 16):
-    """한 사진의 2D 분류(lab, H×W)로 가우시안마다 표: vote[g, 분류] += 남은 투과율 × 알파 × 표본이 대신하는 칸 수.
-    가우시안을 깊이 순 묶음으로 처리 — 같은 묶음 안의 앞뒤는 무시(앞 묶음까지의 투과율만 씀)."""
-    H, W = lab.shape
+def _footprints(xyz, cov, opa, cam, H, W, chunk: int = 1 << 16):
+    """한 시점(H×W 화면)에 가우시안을 앞에서부터 깊이 순 묶음으로 찍음 → 묶음마다 (가우시안 번호 g, 표본의 g 안 번호 jj,
+    화소 p, 알파 al, 표본이 대신하는 칸 수 area, 그 화소에 남은 투과율 T). 같은 묶음 안의 앞뒤는 무시(앞 묶음까지의 투과율만 씀)."""
     sx, sy = W / cam["w"], H / cam["h"]
     fx, fy, cx, cy = cam["fx"] * sx, cam["fy"] * sy, cam["cx"] * sx, cam["cy"] * sy
     Rc = cam["Rc"].astype(np.float32)
@@ -235,7 +253,6 @@ def vote_view(xyz, cov, opa, cam, lab, vote, chunk: int = 1 << 16):
     idx = np.nonzero((z > 0.05) & (u > -50) & (u < W + 50) & (v > -50) & (v < H + 50))[0]
     idx = idx[np.argsort(z[idx], kind="stable")]
     logT = np.zeros(H * W, np.float32)
-    labf = lab.reshape(-1).astype(np.int64)
     for k0 in range(0, len(idx), chunk):
         g = idx[k0:k0 + chunk]
         x, y, zz = pc[g, 0], pc[g, 1], z[g]
@@ -269,25 +286,55 @@ def vote_view(xyz, cov, opa, cam, lab, vote, chunk: int = 1 << 16):
         if not parts:
             continue
         jj, p, al, area = (np.concatenate(t) for t in zip(*parts))
-        w = np.exp(logT[p]) * al * area
-        loc = np.bincount(jj * NC + labf[p], weights=w, minlength=len(g) * NC).reshape(len(g), NC)
-        vote[g] += loc.astype(np.float32)
+        yield g, jj, p, al, area, np.exp(logT[p])
         logT += np.bincount(p, weights=np.log1p(-al), minlength=H * W).astype(np.float32)
 
 
+def vote_view(xyz, cov, opa, cam, lab, vote):
+    """한 사진의 2D 분류(lab, H×W)로 가우시안마다 표: vote[g, 분류] += 남은 투과율 × 알파 × 표본이 대신하는 칸 수."""
+    H, W = lab.shape
+    labf = lab.reshape(-1).astype(np.int64)
+    for g, jj, p, al, area, T in _footprints(xyz, cov, opa, cam, H, W):
+        loc = np.bincount(jj * NC + labf[p], weights=T * al * area, minlength=len(g) * NC).reshape(len(g), NC)
+        vote[g] += loc.astype(np.float32)
+
+
+def render_labels(xyz, cov, opa, cam, seg, H, W):
+    """분류된 가우시안(seg, uint8)을 한 시점에 그린 분류 화면(H×W, 0 = 아무 것도 안 그려짐). 채점·확인용.
+    분류별로 남은 투과율 × 알파를 모으고 표본 사이 빈 칸은 5×5 합으로 메움."""
+    acc = np.zeros(H * W * NC, np.float64)
+    segl = seg.astype(np.int64)
+    for g, jj, p, al, area, T in _footprints(xyz, cov, opa, cam, H, W):
+        acc += np.bincount(p * NC + segl[g[jj]], weights=T * al, minlength=H * W * NC)
+    A = acc.reshape(H, W, NC)
+    P = np.pad(A, ((2, 2), (2, 2), (0, 0)))
+    c = P.cumsum(0).cumsum(1)
+    c = np.pad(c, ((1, 0), (1, 0), (0, 0)))
+    box = c[5:, 5:] - c[:-5, 5:] - c[5:, :-5] + c[:-5, :-5]
+    return np.where(box.sum(2) > .5, box.argmax(2), 0).astype(np.uint8)
+
+
+def held_out(views, every: int):
+    """채점용으로 투표에서 뺄 사진 — 이름 순 k 번째 중 k % every == every // 2 (정답 표시 사진과 같은 규칙)."""
+    return {Path(v["name"]).stem for k, v in enumerate(views) if every and k % every == every // 2}
+
+
 def segment(result: Path, sparse: Path, images: Path, mdir: Path, log=print, skip=(), masks_dir: Path | None = None,
-            frac=lambda f: None, check=lambda: None):
-    """결과 폴더(model.ply · align.json)에 segments.bin · segments_conf.bin · segments.json 을 씀."""
+            frac=lambda f: None, check=lambda: None, holdout: int = 0, provider: str = "auto"):
+    """결과 폴더(model.ply · align.json)에 segments.bin · segments_conf.bin · segments.json 을 씀.
+    holdout=N(시험용): 이름 순 N장마다 1장(held_out)을 투표에서 빼 둠 — 그 사진으로 채점."""
     from PIL import Image
     t0 = time.time()
     align = json.loads((result / "align.json").read_text(encoding="utf-8"))
-    views = [v for v in load_views(sparse, align) if Path(v["name"]).stem not in set(skip)]
+    views = load_views(sparse, align)
+    skip = set(skip) | held_out(views, holdout)
+    views = [v for v in views if Path(v["name"]).stem not in skip]
     xyz, cov, opa = load_splats(result / "model.ply")
     n = len(xyz)
-    log(f"splats {n:,}, photos {len(views)}")
+    log(f"splats {n:,}, photos {len(views)}" + (f" ({len(skip)} held out)" if skip else ""))
     lab_of = None
     if masks_dir is None:
-        lab_of = Labeller(mdir)
+        lab_of = Labeller(mdir, provider=provider, log=log)
     vote = np.zeros((n, NC), np.float32)
     t2, tv = 0.0, 0.0
     for k, v in enumerate(views):
@@ -313,17 +360,52 @@ def segment(result: Path, sparse: Path, images: Path, mdir: Path, log=print, ski
     meta = dict(format=FORMAT, count=n, source="model.ply", data="segments.bin", confidence="segments_conf.bin",
                 classes=[dict(id=0, name="미분류", nameEn="Unclassified", color=[60, 60, 60])] +
                         [dict(id=c[0], name=c[1], nameEn=c[2], color=list(c[3])) for c in CLASSES],
-                counts=counts, models=MODELS, views=len(views), createdAt=time.strftime("%Y-%m-%dT%H:%M:%S"))
+                counts=counts, models=MODELS, views=len(views), heldOut=sorted(skip),
+                runtime=lab_of.used if lab_of else None, seconds=dict(labels=round(t2), vote=round(tv)),
+                createdAt=time.strftime("%Y-%m-%dT%H:%M:%S"))
     (result / "segments.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     log(f"done in {time.time() - t0:.0f}s")
     return meta
 
 
+def colour_ply(result: Path, out: Path | None = None):
+    """확인용: model.ply 의 색을 분류 색으로 바꾼 PLY(model_segments.ply) — H-Space 에 끌어다 놓으면 분류가 보임.
+    밝기 변화(SH 1차 이상)는 0 으로, 위치·크기·불투명도는 그대로."""
+    from hd_ply import write_ply
+    props, D, comments = read_ply(result / "model.ply")
+    seg = np.fromfile(result / "segments.bin", np.uint8)
+    if len(seg) != len(D):
+        raise ValueError("segments.bin does not match model.ply")
+    col = np.zeros((NC, 3), np.float32); col[0] = (60, 60, 60)
+    for c in CLASSES:
+        col[c[0]] = c[3]
+    rgb = col[seg] / 255
+    ix = {p: i for i, p in enumerate(props)}
+    D = D.copy()
+    for k in range(3):
+        D[:, ix[f"f_dc_{k}"]] = (rgb[:, k] - .5) / 0.28209479177387814
+    for p in props:
+        if p.startswith("f_rest_"):
+            D[:, ix[p]] = 0
+    out = out or result / "model_segments.ply"
+    write_ply(out, props, D, comments=[*comments, "comment segments colour preview (harangdrone.segments/1)"])
+    return out
+
+
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser(description="3DGS 자동 분류 (결과 폴더에 segments.* 를 씀)")
-    ap.add_argument("result"); ap.add_argument("sparse"); ap.add_argument("images")
-    ap.add_argument("--models", required=True); ap.add_argument("--masks"); ap.add_argument("--skip", default="")
+    ap.add_argument("result"); ap.add_argument("sparse", nargs="?"); ap.add_argument("images", nargs="?")
+    ap.add_argument("--models"); ap.add_argument("--masks"); ap.add_argument("--skip", default="")
+    ap.add_argument("--holdout", type=int, default=0, help="이름 순 N장마다 1장을 투표에서 뺌(채점용, 정답 사진 규칙 = 8)")
+    ap.add_argument("--provider", default="auto", choices=["auto", "cpu", "dml", "cuda"])
+    ap.add_argument("--colour-ply", action="store_true", help="분류 색 PLY 만 만듦(model_segments.ply)")
     a = ap.parse_args()
-    segment(Path(a.result), Path(a.sparse), Path(a.images), Path(a.models), skip=[s for s in a.skip.split(",") if s],
-            masks_dir=Path(a.masks) if a.masks else None)
+    if a.colour_ply:
+        print(colour_ply(Path(a.result)))
+    else:
+        mdir = Path(a.models or "")
+        if not a.masks and not models_ready(mdir):
+            download_models(mdir)
+        segment(Path(a.result), Path(a.sparse), Path(a.images), mdir, skip=[s for s in a.skip.split(",") if s],
+                masks_dir=Path(a.masks) if a.masks else None, holdout=a.holdout, provider=a.provider)

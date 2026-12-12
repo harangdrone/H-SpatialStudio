@@ -956,7 +956,9 @@ class Job:
                         "   Downloading the classification models (first time only, about 880 MB — resumes if interrupted)"))
             download_models(mdir, log=lambda m: self.log("   " + m), check=check)
 
-        segment(self.out, sparse, images, mdir, log=lambda m: self.log("   " + m), frac=frac, check=check)
+        # 시험용: HD_SEG_PROVIDER=cpu|dml|cuda(실행기 고르기), HD_SEG_HOLDOUT=8(정답 사진 규칙대로 투표에서 빼 둠 — 채점용)
+        segment(self.out, sparse, images, mdir, log=lambda m: self.log("   " + m), frac=frac, check=check,
+                holdout=int(os.environ.get("HD_SEG_HOLDOUT") or 0), provider=os.environ.get("HD_SEG_PROVIDER") or "auto")
         return str(self.out / "segments.json")
 
     def _cleanup(self):
