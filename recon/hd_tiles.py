@@ -147,6 +147,21 @@ def _box(enu):
     return [float(v) for v in (*c, h[0], 0, 0, 0, h[1], 0, 0, 0, h[2])], hi - lo
 
 
+def _reach(L, idx, e):
+    """타일 범위(동·북·위)를 가우시안 중심이 아니라 보이는 크기까지 — 반지름 = 가장 긴 축 σ × √(2·ln(255·α))
+    (불투명도가 1/255 로 떨어지는 거리). 중심만으로 잡으면 큰 가우시안이 범위 밖으로 넘쳐, 범위가 화면 밖일 때
+    지도가 타일째 빼서 그 자리가 비어 보일 수 있음(윈도 360 시험 2026-12-13). 하늘의 아주 큰 덩어리(3σ 수백 m)까지
+    넣으면 모든 타일이 장면 전체가 되어 거르기가 안 되므로 양 끝 0.2% 는 빼고, 중심 범위는 항상 넣음."""
+    sig = np.exp(L["lsc"][idx].max(1).astype(np.float64))
+    a = np.clip(L["opa"][idx].astype(np.float64), 1e-6, 1.0)
+    r = sig * np.sqrt(2 * np.log(np.maximum(255 * a, 1.0)))
+    lo, hi = e.min(0), e.max(0)
+    if len(e) > 0:
+        lo = np.minimum(lo, np.quantile(e - r[:, None], 0.002, axis=0))
+        hi = np.maximum(hi, np.quantile(e + r[:, None], 0.998, axis=0))
+    return lo, hi
+
+
 def build_tiles(S: dict, out: Path, leaf_max: int = 300_000, log=None, lod: dict | None = None):
     """가우시안 단계(hd_lod.build_lod)를 단계형 타일(REPLACE)로.
     - 위치를 개수 가운데에서 둘씩 나눈 균형 이진 트리 — 잎 타일 = 원본(타일당 leaf_max 이하, 합 = 원본 수).
@@ -162,13 +177,14 @@ def build_tiles(S: dict, out: Path, leaf_max: int = 300_000, log=None, lod: dict
         lo, hi = lod["tiles"][k][j]
         idx = np.arange(lo, hi)
         e = _enu(L["pos"][idx])
+        rlo, rhi = _reach(L, idx, e)
         if k == 0:
             kids = []
-            elo, ehi = e.min(0), e.max(0)
+            elo, ehi = rlo, rhi
         else:
             kids = [node(k - 1, 2 * j + i, path + str(i)) for i in range(2) if 2 * j + i < len(lod["tiles"][k - 1])]
-            elo = np.minimum.reduce([c["_lo"] for c in kids] + [e.min(0)])
-            ehi = np.maximum.reduce([c["_hi"] for c in kids] + [e.max(0)])
+            elo = np.minimum.reduce([c["_lo"] for c in kids] + [rlo])
+            ehi = np.maximum.reduce([c["_hi"] for c in kids] + [rhi])
         c, h = (elo + ehi) / 2, np.maximum((ehi - elo) / 2, 0.01)
         t = dict(boundingVolume=dict(box=[float(v) for v in (*c, h[0], 0, 0, 0, h[1], 0, 0, 0, h[2])]))
         if kids:
@@ -281,6 +297,58 @@ def ply_to_glb_uncompressed(ply: Path, glb: Path, max_sh: int = 3, min_opacity: 
     enu = np.stack([p[:, 0], -p[:, 2], p[:, 1]], 1)
     lo, hi = np.percentile(enu, 0.5, axis=0), np.percentile(enu, 99.5, axis=0)
     return dict(count=n, shDegree=deg, bytes=total, enuMin=lo.tolist(), enuMax=hi.tolist())
+
+
+def _read_spz_glb(glb: Path):
+    """write_glb 가 쓴 타일 → (위치(glTF), 최대 축 log σ, 불투명도). 범위 다시 계산용 — 색·회전·SH 는 안 읽음."""
+    import gzip
+    raw = glb.read_bytes()
+    jl = struct.unpack_from("<I", raw, 12)[0]
+    g = json.loads(raw[20:20 + jl])
+    bv = g["bufferViews"][g["meshes"][0]["primitives"][0]["extensions"]["KHR_gaussian_splatting"]["extensions"][
+        "KHR_gaussian_splatting_compression_spz_2"]["bufferView"]]
+    b0 = 20 + jl + 8 + bv.get("byteOffset", 0)
+    d = gzip.decompress(raw[b0:b0 + bv["byteLength"]])
+    _, _, n, _, fb, _, _ = struct.unpack_from("<IIIBBBB", d, 0)
+    o = 16
+    pb = np.frombuffer(d, np.uint8, n * 9, o).reshape(n, 3, 3).astype(np.int32); o += n * 9
+    p = pb[..., 0] | (pb[..., 1] << 8) | (pb[..., 2] << 16)
+    p = np.where(p & 0x800000, p - (1 << 24), p).astype(np.float64) / (1 << fb)
+    a = np.frombuffer(d, np.uint8, n, o).astype(np.float64) / 255; o += n + n * 3
+    s = np.frombuffer(d, np.uint8, n * 3, o).reshape(n, 3).astype(np.float64) / 16 - 10
+    return p, s, a
+
+
+def rebox(tiles: Path, out: Path | None = None, log=None) -> dict:
+    """이미 만든 tiles/ 의 범위를 가우시안의 보이는 크기까지 다시 계산(_reach)해 tileset.json 을 새로 씀 — 사진·학습 없이
+    예전 결과를 고칠 때. out 이 없으면 tiles/tileset.json 을 바꾸고 원래 파일은 tileset.orig.json 으로 남김(이미 있으면 그대로)."""
+    ts = json.loads((tiles / "tileset.json").read_text(encoding="utf-8"))
+
+    def walk(t):
+        kids = [walk(c) for c in t.get("children", [])]
+        p, s, a = _read_spz_glb(tiles / t["content"]["uri"])
+        e = _enu(p)
+        lo, hi = _reach(dict(lsc=s, opa=a), slice(None), e)
+        for c in kids:
+            lo, hi = np.minimum(lo, c[0]), np.maximum(hi, c[1])
+        c0, h = (lo + hi) / 2, np.maximum((hi - lo) / 2, 0.01)
+        t["boundingVolume"] = dict(box=[float(v) for v in (*c0, h[0], 0, 0, 0, h[1], 0, 0, 0, h[2])])
+        if log:
+            log(f"   {t['content']['uri']}: {len(p):,}")
+        return lo, hi
+
+    walk(ts["root"])
+    ts["geometricError"] = float(max(ts["root"]["geometricError"] * 2, np.linalg.norm(ts["root"]["boundingVolume"]["box"][3:12])))
+    if out is None:
+        orig = tiles / "tileset.orig.json"
+        if not orig.exists():
+            orig.write_bytes((tiles / "tileset.json").read_bytes())
+        dst = tiles / "tileset.json"
+    else:
+        Path(out).mkdir(parents=True, exist_ok=True)
+        dst = Path(out) / "tileset.json"
+    dst.write_text(json.dumps(ts, ensure_ascii=False, indent=1), encoding="utf-8")
+    return ts
 
 
 def enu_to_ecef_matrix(lat, lon, h):
