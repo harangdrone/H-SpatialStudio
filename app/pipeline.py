@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from engines import IS_WIN, brush_flags, colmap_env, find_brush, find_colmap, gpu_memory_gb, has_nvidia
+from engines import IS_WIN, app_dir, brush_flags, colmap_env, find_brush, find_colmap, gpu_memory_gb, has_nvidia
 
 HERE = Path(__file__).resolve().parent
 for cand in (HERE / "recon", HERE.parent / "recon"):
@@ -125,10 +125,12 @@ PRESETS = {   # frames: 영상 1개에서 뽑을 프레임 수 목표(일반 · 
 }
 
 STEPS = [("prep", "사진·영상 준비"), ("features", "특징점 찾기"), ("match", "사진끼리 맞추기"), ("mapper", "촬영 위치 계산"),
-         ("undistort", "렌즈 왜곡 보정"), ("train", "3DGS 학습"), ("finish", "방향·지도 위치 맞춤"), ("mesh", "메시·사진 텍스처")]
+         ("undistort", "렌즈 왜곡 보정"), ("train", "3DGS 학습"), ("finish", "방향·지도 위치 맞춤"), ("mesh", "메시·사진 텍스처"),
+         ("segment", "자동 분류")]
 STEP_EN = {"prep": "Prepare photos & videos", "features": "Find features", "match": "Match photos", "mapper": "Camera poses",
-           "undistort": "Undistort", "train": "3DGS training", "finish": "Orientation & map position", "mesh": "Mesh & photo texture"}
-WEIGHT = {"prep": 4, "features": 7, "match": 15, "mapper": 10, "undistort": 2, "train": 60, "finish": 3, "mesh": 15}
+           "undistort": "Undistort", "train": "3DGS training", "finish": "Orientation & map position", "mesh": "Mesh & photo texture",
+           "segment": "Auto classification"}
+WEIGHT = {"prep": 4, "features": 7, "match": 15, "mapper": 10, "undistort": 2, "train": 60, "finish": 3, "mesh": 15, "segment": 15}
 
 
 class Cancelled(Exception):
@@ -161,12 +163,14 @@ def gps_check(model_dir: Path, photos: Path):
 
 
 class Job:
-    def __init__(self, photos, out: Path, preset: str = "normal", name: str = "", frame_every: float | None = None, mesh: bool = False):
+    def __init__(self, photos, out: Path, preset: str = "normal", name: str = "", frame_every: float | None = None, mesh: bool = False,
+                 segment: bool = False):
         # photos: 폴더 하나, 파일 하나, 또는 폴더·파일 목록
         self.inputs = [Path(photos)] if isinstance(photos, (str, Path)) else [Path(x) for x in photos]
         self.photos, self.out = self.inputs[0], Path(out)
         self.frame_every = frame_every          # 영상 프레임 간격(초). None 이면 영상 길이로 자동
         self.mesh = mesh                        # 3DGS 다음에 메시 + 사진 텍스처도 만들기
+        self.segment = segment                  # 가우시안마다 분류(건물·도로·차량·나무 …) — segments.json · segments.bin
         self.preset = dict(PRESETS.get(preset, PRESETS["normal"]))
         import os
         for env, key in (("HD_STUDIO_FISH", "fish"), ("HD_STUDIO_PANO", "pano"), ("HD_STUDIO_FRAMES360", "frames360")):
@@ -200,7 +204,7 @@ class Job:
             pass
 
     def progress(self) -> float:
-        tot = sum(w for k, w in WEIGHT.items() if k != "mesh" or self.mesh)
+        tot = sum(w for k, w in WEIGHT.items() if (k != "mesh" or self.mesh) and (k != "segment" or self.segment))
         p = sum(WEIGHT[s] for s in self.done_steps)
         if self.step and self.step not in self.done_steps:
             p += WEIGHT[self.step] * min(max(self.step_frac, 0), 1)
@@ -211,7 +215,7 @@ class Job:
             lines = self.lines[since:]
         return dict(state=self.state, step=self.step, stepFrac=self.step_frac, done=self.done_steps, progress=self.progress(),
                     lines=lines, next=since + len(lines), error=self.error, result=self.result, timing=self.timing,
-                    elapsed=(time.time() - self.t0) if self.t0 else 0, preset=self.preset_key, name=self.name, mesh=self.mesh,
+                    elapsed=(time.time() - self.t0) if self.t0 else 0, preset=self.preset_key, name=self.name, mesh=self.mesh, segment=self.segment,
                     photos=str(self.photos), inputs=[str(x) for x in self.inputs], out=str(self.out))
 
     def cancel(self):
@@ -875,6 +879,17 @@ class Job:
             except Exception as e:  # noqa: BLE001  메시가 안 돼도 3DGS 결과는 그대로 씀
                 self.log(tr(f"   메시를 만들지 못했습니다: {e}", f"   Could not make the mesh: {e}"))
             self.end("mesh")
+
+        # 9 자동 분류(고르면) — 왜곡 보정 사진이 필요해 정리 전에
+        if self.segment:
+            self.begin("segment")
+            try:
+                self.result["segments"] = self._segment(s0, ds / "images")
+            except Cancelled:
+                raise
+            except Exception as e:  # noqa: BLE001  분류가 안 돼도 3DGS 결과는 그대로 씀
+                self.log(tr(f"   자동 분류를 하지 못했습니다: {e}", f"   Could not classify: {e}"))
+            self.end("segment")
         self._cleanup()
 
     def _mesh(self, sparse: Path, images: Path) -> str:
@@ -900,6 +915,27 @@ class Job:
         self.step_frac = 0.88
         texture_mesh(tmp / "model.glb", self.out / "align.json", sparse, images, tmp / "_tsdf.npz", dst, self.name, log=mlog)
         return str(dst / "model.glb")
+
+    def _segment(self, sparse: Path, images: Path) -> str:
+        """사진마다 2D 분류(검출기 + SAM 2.1, ONNX Runtime) → 가우시안마다 표 → 결과 폴더 segments.json · segments.bin · segments_conf.bin.
+        모델은 처음 한 번 내려받음(engines/seg). HD_SEG_MODELS 폴더가 있으면 그것을 씀."""
+        import os
+        from hd_segment import download_models, models_ready, segment
+        mdir = Path(os.environ.get("HD_SEG_MODELS") or (app_dir() / "engines" / "seg"))
+        def frac(f):
+            self.step_frac = f
+
+        def check():
+            if self._cancel:
+                raise Cancelled()
+
+        if not models_ready(mdir):
+            self.log(tr("   분류 모델을 내려받습니다 (처음 한 번, 약 880 MB — 끊기면 다음에 이어 받음)",
+                        "   Downloading the classification models (first time only, about 880 MB — resumes if interrupted)"))
+            download_models(mdir, log=lambda m: self.log("   " + m), check=check)
+
+        segment(self.out, sparse, images, mdir, log=lambda m: self.log("   " + m), frac=frac, check=check)
+        return str(self.out / "segments.json")
 
     def _cleanup(self):
         """끝까지 성공했을 때만 중간 파일(사진 사본·왜곡 보정 사진·특징점 DB·학습 저장)을 지움 — 결과 폴더가 원본 사진의 몇 배로

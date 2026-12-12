@@ -351,7 +351,8 @@ class H(BaseHTTPRequestHandler):
             out = b.get("out") or default_out(inputs)
             fe = b.get("frameEvery")
             job = Job(inputs if len(inputs) > 1 else inputs[0], Path(out), b.get("preset", "normal"), b.get("name") or "",
-                      frame_every=float(fe) if fe else None, mesh=bool(b.get("mesh")))
+                      frame_every=float(fe) if fe else None, mesh=bool(b.get("mesh")),
+                      segment=bool(b.get("segment")))
             STATE["job"] = job
             job.start()
             return self._json({"ok": True, "out": out})

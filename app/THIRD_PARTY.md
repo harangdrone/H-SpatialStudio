@@ -9,6 +9,13 @@ The H-Spatial Studio program itself is H-Spatial (Harang Drone) code.
 | COLMAP 4.2.1 | Camera pose estimation (SfM) | BSD-3-Clause. Libraries inside the release (Qt, Ceres, CUDA runtime, etc.) keep their own licenses — see the license files in engines/colmap | https://github.com/colmap/colmap |
 | Brush — H-Spatial fork [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush) (based on upstream commit d43bd1e of 2026-11-22) | 3DGS training | Apache-2.0. **Modified by Harang Drone**: adds per-photo brightness/colour compensation (`--exposure-compensation`). The fork's source, its list of changes (CHANGES.md) and the binaries are in the fork repository; LICENSE, CHANGES.md and SOURCE.txt are also in engines/brush of the installation | https://github.com/ArthurBrussee/brush (original) |
 
+## Models downloaded on first use (auto classification only)
+
+| Name | Purpose | License | Source |
+|---|---|---|---|
+| Grounding DINO tiny | Finding objects named in text, per photo (exported to ONNX with a fixed prompt) | Apache-2.0 | https://huggingface.co/IDEA-Research/grounding-dino-tiny |
+| SAM 2.1 Hiera small (ONNX) | Outlining each found object | Apache-2.0 | https://huggingface.co/facebook/sam2.1-hiera-small · ONNX: https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX |
+
 ## Libraries included in the program
 
 | Name | Purpose | License |
@@ -19,6 +26,7 @@ The H-Spatial Studio program itself is H-Spatial (Harang Drone) code.
 | SciPy | Mesh: connected pieces, hole filling | BSD-3-Clause |
 | scikit-image | Mesh: marching cubes | BSD-3-Clause |
 | fast-simplification | Mesh: reducing the face count | MIT |
+| ONNX Runtime | Auto classification: running the models | MIT |
 | PyAV | Reading video frames | BSD-3-Clause — the bundled FFmpeg libraries are LGPL-3.0 (dynamically linked, unmodified, source: https://ffmpeg.org) |
 | pywebview | Program window | BSD-3-Clause (Windows: Microsoft Edge WebView2 · pythonnet MIT / macOS: pyobjc MIT) |
 | three.js 0.180 | Built-in viewer | MIT (ui/vendor/LICENSE-three.txt) |

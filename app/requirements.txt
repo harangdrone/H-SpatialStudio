@@ -5,3 +5,4 @@ pywebview>=5.3
 scipy>=1.11
 scikit-image>=0.22
 fast-simplification>=0.1.7
+onnxruntime>=1.20

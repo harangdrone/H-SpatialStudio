@@ -9,6 +9,13 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드입니다.
 | COLMAP 4.2.1 | 사진 위치 계산 (SfM) | BSD-3-Clause. 배포판에 든 의존 라이브러리(Qt · Ceres · CUDA 런타임 등)는 각자의 라이선스 — engines/colmap 폴더의 라이선스 파일 참고 | https://github.com/colmap/colmap |
 | Brush — 하랑드론 포크 [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush) (공식 저장소 2026-11-22 커밋 d43bd1e 기반) | 3DGS 학습 | Apache-2.0. **하랑드론이 수정함**: 사진별 밝기·색 보정(`--exposure-compensation`) 추가 — 소스·변경 목록(CHANGES.md)·실행 파일은 포크 저장소에, 설치 폴더 engines/brush 에도 LICENSE · CHANGES.md · SOURCE.txt | https://github.com/ArthurBrussee/brush (원본) |
 
+## 처음 쓸 때 내려받는 모델 (자동 분류에서만)
+
+| 이름 | 용도 | 라이선스 | 출처 |
+|---|---|---|---|
+| Grounding DINO tiny | 사진마다 글로 지정한 물체 찾기 (고정 글로 ONNX 변환) | Apache-2.0 | https://huggingface.co/IDEA-Research/grounding-dino-tiny |
+| SAM 2.1 Hiera small (ONNX) | 찾은 물체 윤곽 따기 | Apache-2.0 | https://huggingface.co/facebook/sam2.1-hiera-small · ONNX: https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX |
+
 ## 프로그램에 포함되는 라이브러리
 
 | 이름 | 용도 | 라이선스 |
@@ -19,6 +26,7 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드입니다.
 | SciPy | 메시: 연결 조각·구멍 메우기 | BSD-3-Clause |
 | scikit-image | 메시: 마칭 큐브 | BSD-3-Clause |
 | fast-simplification | 메시: 면 수 줄이기 | MIT |
+| ONNX Runtime | 자동 분류: 모델 실행 | MIT |
 | PyAV | 영상 프레임 읽기 | BSD-3-Clause — 포함된 FFmpeg 라이브러리는 LGPL-3.0(동적 연결, 수정 없음, 소스: https://ffmpeg.org) |
 | pywebview | 프로그램 창 | BSD-3-Clause (윈도: Microsoft Edge WebView2 · pythonnet MIT / 맥: pyobjc MIT) |
 | three.js 0.180 | 내장 뷰어 | MIT (ui/vendor/LICENSE-three.txt) |
