@@ -61,7 +61,11 @@ def auto_splat_cap(train_mp: float, log=None, n_images: int = 0) -> int | None:
     return cap
 
 
-IMAGES_PER_CELL = 300     # 사진이 이보다 많으면 칸으로 나눠 학습(칸마다 그래픽 메모리 상한만큼 가우시안)
+# 촬영 자리가 SPLIT_ABOVE 를 넘을 때만 칸으로 나눠 학습(칸마다 약 IMAGES_PER_CELL 자리). 예전 기준(450 자리 넘으면 300 자리마다 한 칸)은
+# 교량 621장을 3칸으로 나눴는데, 한 번에 학습(2시간 8분)이 나눠 학습 1차(6시간)·2차(2시간 55분)보다 빠르고 깨끗했고 12 GB 에서도 끝까지 감
+# (윈도 2026-12-12, 2차는 화면 전체에 안개). 사진이 많으면 가우시안 상한을 줄이는 규칙(IMAGES_FULL_CAP)이 있어 1,500 자리까지는 한 번에.
+SPLIT_ABOVE = 1500
+IMAGES_PER_CELL = 600
 
 
 def n_cells(sparse: Path, P: dict, log=None) -> int:
@@ -79,7 +83,7 @@ def n_cells(sparse: Path, P: dict, log=None) -> int:
         n = len(np.unique(np.round(C / max(float(np.ptp(C, axis=0).max()), 1e-9) * 1e5), axis=0))
     except Exception:  # noqa: BLE001
         return 1
-    return 1 if n <= IMAGES_PER_CELL * 1.5 else min(8, -(-n // IMAGES_PER_CELL))
+    return 1 if n <= SPLIT_ABOVE else min(8, -(-n // IMAGES_PER_CELL))
 
 
 def fish_feat_size(side: int) -> str:
@@ -851,11 +855,10 @@ class Job:
             self.log(tr(f"   큰 장면이라 {cells}칸으로 나눠 학습합니다 (칸마다 가우시안 최대 {(cap or 0) / 1e6:.1f}백만 개)",
                         f"   Large scene: training in {cells} parts (up to {(cap or 0) / 1e6:.1f} million splats each)"))
             pl = plan(s0, cells, log=self.log)
-            # 칸마다 반복 수 = 학습 사진 수 비례(사진 한 장을 보는 횟수가 한 번 학습과 같음) — 학습 시간이 칸 수 × 가 아니라
-            # 사진 합계(맡은 사진 × 약 1.4) 비례. 가우시안이 늘어나는 구간(Brush 기본 15,000/30,000)도 같은 비율로 줄임.
-            n_all = sum(c["owned"] for c in pl["cells"])
+            # 칸마다 반복 수 = 한 번에 학습과 같게. 사진 수 비례로 줄인 2차(칸마다 약 14,000회)는 화면 전체에 회색 안개가 남음
+            # (윈도 교량 2026-12-12 — 1차 30,000회는 없음). 줄여도 되는지는 다시 시험한 뒤에.
             for c in pl["cells"]:
-                c["steps"] = int(min(steps, max(0.3 * steps, steps * len(c["images"]) / n_all)) // 100 * 100)
+                c["steps"] = steps
             (train_dir / "partition.json").write_text(to_json(pl), encoding="utf-8")
             done, total_steps = 0, sum(c["steps"] for c in pl["cells"])
             self.log(tr(f"   반복 수 합계 {total_steps:,}회 (한 번에 학습하면 {steps:,}회)", f"   {total_steps:,} steps in all ({steps:,} in one run)"))

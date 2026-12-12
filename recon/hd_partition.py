@@ -39,14 +39,15 @@ def _obs_ids(im) -> np.ndarray:
     return np.frombuffer(im["raw"], dtype=[("x", "<f8"), ("y", "<f8"), ("id", "<i8")])["id"]
 
 
-def plan(sparse: Path, cells: int, margin: float = 0.10, min_share: float = 0.4, extra: float = 0.4, log=print) -> dict:
+def plan(sparse: Path, cells: int, margin: float = 0.10, min_share: float = 0.2, extra: float = 1.0, log=print) -> dict:
     """칸 나누기 계획 → dict(basis, up, overlap, cells=[dict(lo, hi, tlo, thi, owned, images=[이름…], points=n)]).
 
     겹침 폭은 칸마다 같은 길이(margin × 칸 하나의 평균 한 변) — 칸 크기 비율로 하면 큰 칸(바깥 칸)의 겹침이 넓어져
     거의 모든 사진이 들어감(2026-12-12 교량 621장: 3번 칸 맡은 257장 → 학습 575장).
     사진: 사진마다 본 점이 가장 많이 있는 칸이 '맡은 칸'(점이 없으면 카메라 중심) — 사진 하나는 한 칸만 맡음.
           칸마다 맡은 사진 + 이웃 사진(학습 범위 안 점이 min_share 이상인 것) 중 학습 범위 안 점을 많이 본 순으로
-          맡은 사진 수의 extra 배까지 — 칸마다 학습 사진이 맡은 사진의 (1 + extra) 배를 넘지 않음."""
+          맡은 사진 수의 extra 배까지 — 칸마다 학습 사진이 맡은 사진의 (1 + extra) 배를 넘지 않음.
+          이웃 기준 0.4·0.4배(2차)는 칸 밖에서 비스듬히 본 사진이 빠져 안개가 남아(교량 2026-12-12) 0.2·1배로 넓힘(1차 수준)."""
     imgs, C, basis, up = _frame(sparse)
     ids, xyz, _, _, tracks = read_points(sparse / "points3D.bin")
     ids = np.array(ids, np.int64)
