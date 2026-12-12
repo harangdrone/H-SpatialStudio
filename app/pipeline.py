@@ -65,8 +65,12 @@ def n_cells(sparse: Path, P: dict, log=None) -> int:
     if env:
         return max(1, int(env))
     try:
-        from hd_colmap import read_images
-        n = len(read_images(sparse / "images.bin"))
+        import numpy as np
+        from hd_colmap import qvec2rotmat, read_images
+        imgs = read_images(sparse / "images.bin")
+        # 촬영 자리 수로 셈 — 360 은 어안 한 장을 7장으로 펼치므로 같은 자리 사진은 하나로(2,030장 → 290자리)
+        C = np.array([-qvec2rotmat(im["q"]).T @ im["t"] for im in imgs])
+        n = len(np.unique(np.round(C / max(float(np.ptp(C, axis=0).max()), 1e-9) * 1e5), axis=0))
     except Exception:  # noqa: BLE001
         return 1
     return 1 if n <= IMAGES_PER_CELL * 1.5 else min(8, -(-n // IMAGES_PER_CELL))
