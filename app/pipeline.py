@@ -72,6 +72,22 @@ def n_cells(sparse: Path, P: dict, log=None) -> int:
     return 1 if n <= IMAGES_PER_CELL * 1.5 else min(8, -(-n // IMAGES_PER_CELL))
 
 
+def fish_feat_size(side: int) -> str:
+    """360 어안 특징점을 찾을 크기. HD_STUDIO_FISH_FEAT(시험용, 0 = 어안 그대로)가 있으면 그 값."""
+    import os
+    v = os.environ.get("HD_STUDIO_FISH_FEAT")
+    if v is not None and v != "":
+        return str(int(v) or side)
+    return "2048" if has_nvidia() else "1600"
+
+
+def extra_brush_args() -> list[str]:
+    """HD_STUDIO_BRUSH_ARGS(시험용) — Brush 에 더 넘길 옵션(공백으로 나눔)."""
+    import os
+    import shlex
+    return shlex.split(os.environ.get("HD_STUDIO_BRUSH_ARGS", ""), posix=not IS_WIN)
+
+
 def ply_count(path: Path) -> int | None:
     """PLY 머리말의 점(가우시안) 수."""
     try:
@@ -138,7 +154,11 @@ class Job:
         self.photos, self.out = self.inputs[0], Path(out)
         self.frame_every = frame_every          # 영상 프레임 간격(초). None 이면 영상 길이로 자동
         self.mesh = mesh                        # 3DGS 다음에 메시 + 사진 텍스처도 만들기
-        self.preset = PRESETS.get(preset, PRESETS["normal"])
+        self.preset = dict(PRESETS.get(preset, PRESETS["normal"]))
+        import os
+        for env, key in (("HD_STUDIO_FISH", "fish"), ("HD_STUDIO_PANO", "pano"), ("HD_STUDIO_FRAMES360", "frames360")):
+            if os.environ.get(env):                      # 시험용: 360 어안 크기·펼친 사진 크기·순간 수
+                self.preset[key] = int(os.environ[env])
         self.preset_key = preset if preset in PRESETS else "normal"
         self.name = name or (self.photos.name if self.photos.is_dir() else self.photos.stem)
         self.work = self.out / "work"
@@ -529,7 +549,7 @@ class Job:
                       "--ImageReader.single_camera_per_folder", "1", "--ImageReader.camera_model", "OPENCV_FISHEYE",
                       "--ImageReader.camera_params", f"{fp['f0']:.3f},{fp['f0']:.3f},{fp['side'] / 2},{fp['side'] / 2},0,0,0,0",
                       "--ImageReader.mask_path", self.work / "masks",
-                      "--FeatureExtraction.max_image_size", "2048" if has_nvidia() else "1600", *gpu],
+                      "--FeatureExtraction.max_image_size", fish_feat_size(fp["side"]), *gpu],
                      env=env, watch=feat_watch)
         self.end("features")
 
@@ -561,7 +581,7 @@ class Job:
         # GPS 사진: GPS 를 함께 쓰는 pose_prior_mapper 가 가장 안정적 (global_mapper 는 실행마다 결과가 달라 가끔 찌그러짐 —
         # 2026-12-06 교량 621장: global_mapper 는 621장을 붙였지만 GPS 와 46 m 어긋나 점검 탈락)
         # 결과를 '위치 계산된 사진 수 + GPS 와 어긋난 정도'로 점검하고, 기준에 못 미치면 다음 방식으로 다시 계산해 가장 좋은 것을 씀
-        from hd_colmap import read_images
+        from hd_colmap import read_images, read_points
         order = ["pose_prior_mapper", "global_mapper", "mapper"] if use_gps else ["global_mapper", "mapper"]
         tried = []
         if prep["fish"]:
@@ -635,6 +655,23 @@ class Job:
                 self.log(tr(f"   기울기 센서를 읽지 못했습니다: {e}", f"   Could not read the motion sensor: {e}"))
             if up is None:
                 self.log(tr("   주의: 기울기 센서로 위 방향을 정하지 못해 결과가 기울어 보일 수 있습니다", "   Note: could not find 'up' from the motion sensor — the result may look tilted"))
+        import os
+        if os.environ.get("HD_STUDIO_RETRI"):    # 시험용: 정해진 위치로 점을 더 만듦(삼각측량 각도 문턱을 낮추고 두 장만 본 점도)
+            rt = self.work / "sparse_retri"
+            if rt.exists():
+                shutil.rmtree(rt)
+            rt.mkdir()
+            n0 = len(read_points(best / "points3D.bin")[0])
+            try:
+                self.run([colmap, "point_triangulator", "--database_path", db, "--image_path", img, "--input_path", best,
+                          "--output_path", rt, "--Mapper.tri_min_angle", "1.0", "--Mapper.filter_min_tri_angle", "1.0",
+                          "--Mapper.tri_ignore_two_view_tracks", "0"], env=env)
+                n1 = len(read_points(rt / "points3D.bin")[0])
+                self.log(tr(f"   점 다시 만들기: {n0:,} → {n1:,}개", f"   Re-triangulated points: {n0:,} → {n1:,}"))
+                if n1 > n0:
+                    best = rt
+            except RuntimeError as e:
+                self.log(tr(f"   점 다시 만들기 실패 ({e}) — 원래 점으로 계속", f"   Re-triangulation failed ({e}) — keeping the original points"))
         self.end("mapper")
 
         # 5 왜곡 보정
@@ -721,7 +758,7 @@ class Job:
                 cmd = [brush, ds, "--total-train-iters" if "total-train-iters" in flags else "--total-steps", str(steps),
                        "--sh-degree", str(P["sh"]), "--max-resolution", str(long_side),
                        "--export-every", str(every), "--eval-every", str(steps * 10), "--export-path", train_dir,
-                       "--export-name", "export_{iter}.ply", *extra]
+                       "--export-name", "export_{iter}.ply", *extra, *extra_brush_args()]
                 if cap and "max-splats" in flags:                  # 가우시안 수 상한(그래픽 메모리·속도·파일 크기)
                     cmd += ["--max-splats", str(cap)]
                 if prep.get("exposure") and "exposure-compensation" in flags:   # 하랑드론 빌드: 사진마다 다른 밝기·색 보정
