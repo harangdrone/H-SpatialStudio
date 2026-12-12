@@ -42,16 +42,22 @@ EXPOSURE_SPREAD_ON = 1.0      # 스톱 — 이보다 노출이 퍼진 사진 묶
 SPLATS_PER_GB = 400_000
 
 
-def auto_splat_cap(train_mp: float, log=None) -> int | None:
-    """그래픽 메모리와 학습 사진 크기로 정하는 가우시안 수 상한. 메모리를 모르면 None."""
+IMAGES_FULL_CAP = 1500   # 학습 사진이 이보다 많으면 상한을 √(1500/장 수) 만큼 줄임 — 윈도 시험(2026-12-12, RTX 4080 12 GB, 상한 470만):
+                         # 621장 435만 · 2030장 361만은 끝까지, 3206장(360 순간 250)은 369만~449만에서 메모리 부족으로 멈춤(네 번 모두).
+                         # 3206장 → 320만, 그때 다시 학습한 300만·250만은 끝까지 갔고 PSNR 도 가장 좋았음
+
+
+def auto_splat_cap(train_mp: float, log=None, n_images: int = 0) -> int | None:
+    """그래픽 메모리 · 학습 사진 크기 · 사진 수로 정하는 가우시안 수 상한. 메모리를 모르면 None."""
     gb = gpu_memory_gb()
     if not gb:
         return None
-    cap = SPLATS_PER_GB * gb * min(1.0, (20.0 / max(train_mp, 1.0)) ** 0.5)
+    cap = SPLATS_PER_GB * gb * min(1.0, (20.0 / max(train_mp, 1.0)) ** 0.5) * min(1.0, (IMAGES_FULL_CAP / max(n_images, 1)) ** 0.5)
     cap = int(min(max(cap, 1_000_000), 8_000_000) // 100_000 * 100_000)
     if log:
-        log(tr(f"   그래픽 메모리 {gb:.0f} GB · 학습 사진 {train_mp:.0f}메가화소 → 가우시안 최대 {cap / 1e6:.1f}백만 개",
-               f"   GPU memory {gb:.0f} GB · training photos {train_mp:.0f} MP → at most {cap / 1e6:.1f} million splats"))
+        many = n_images > IMAGES_FULL_CAP
+        log(tr(f"   그래픽 메모리 {gb:.0f} GB · 학습 사진 {train_mp:.0f}메가화소" + (f" · {n_images:,}장" if many else "") + f" → 가우시안 최대 {cap / 1e6:.1f}백만 개",
+               f"   GPU memory {gb:.0f} GB · training photos {train_mp:.0f} MP" + (f" · {n_images:,} photos" if many else "") + f" → at most {cap / 1e6:.1f} million splats"))
     return cap
 
 
@@ -119,9 +125,9 @@ PRESETS = {   # frames: 영상 1개에서 뽑을 프레임 수 목표(일반 · 
     # splats: 가우시안 수 상한(None = Brush 기본, 사실상 제한 없음). 최신 Brush 는 제한이 없으면 v0.3 의 약 3배를 만들어
     # 느려지고 파일이 커짐 — 84만 개 제한 시 v0.3 대비 약 1.5배 빠르면서 PSNR 은 더 높음(HGC 181장 시험)
     # max_size: 학습 사진 긴 변(px), 0 = 줄이지 않고 원본 해상도(보통·고품질 — 새 시점이 더 선명, 대신 학습이 느려짐)
-    "fast":   dict(label="빠르게",  max_size=1280, steps=7000,  sh=1, frames=150, frames360=60,  pano=960,  fish=1920, splats=800_000),
-    "normal": dict(label="보통",    max_size=0,    steps=15000, sh=3, frames=250, frames360=100, pano=1280, fish=2560, splats=1_500_000),
-    "high":   dict(label="고품질",  max_size=0,    steps=30000, sh=3, frames=400, frames360=150, pano=1600, fish=3200, splats=None),
+    "fast":   dict(label="빠르게",  max_size=1280, steps=7000,  sh=1, frames=150, frames360=100, pano=960,  fish=1920, splats=800_000),
+    "normal": dict(label="보통",    max_size=0,    steps=15000, sh=3, frames=250, frames360=170, pano=1280, fish=2560, splats=1_500_000),
+    "high":   dict(label="고품질",  max_size=0,    steps=30000, sh=3, frames=400, frames360=250, pano=1600, fish=3200, splats=None),
 }
 
 STEPS = [("prep", "사진·영상 준비"), ("features", "특징점 찾기"), ("match", "사진끼리 맞추기"), ("mapper", "촬영 위치 계산"),
@@ -159,7 +165,10 @@ def gps_check(model_dir: Path, photos: Path):
     spread = float(np.ptp(E[:, :2], axis=0).max())
     _, _, _, res, keep = robust_umeyama(np.array(cs), E)
     med = float(np.median(res[keep]))
-    return dict(median=med, kept=int(keep.sum()), n=len(rows), ok=med <= max(5.0, 0.03 * spread) and keep.sum() >= 0.6 * len(rows))
+    # 통과 기준: 중앙값 ≤ max(2 m, 촬영 범위의 1%). 예전 기준 max(5 m, 3%)는 같은 360 자료에서 0.6 m 와 5.1 m 를 둘 다 통과시킴
+    # (윈도 시험 2026-12-12). 사진 자료는 113장 0.8 m · 132장 0.2 m · 392장 2.3 m(범위 354 m → 기준 3.5 m) · 교량 0.1 m 로 그대로 통과.
+    return dict(median=med, kept=int(keep.sum()), n=len(rows), spread=spread,
+                ok=med <= max(2.0, 0.01 * spread) and keep.sum() >= 0.6 * len(rows))
 
 
 class Job:
@@ -599,7 +608,8 @@ class Job:
         # 2026-12-06 교량 621장: global_mapper 는 621장을 붙였지만 GPS 와 46 m 어긋나 점검 탈락)
         # 결과를 '위치 계산된 사진 수 + GPS 와 어긋난 정도'로 점검하고, 기준에 못 미치면 다음 방식으로 다시 계산해 가장 좋은 것을 씀
         from hd_colmap import read_images, read_points
-        order = ["pose_prior_mapper", "global_mapper", "mapper"] if use_gps else ["global_mapper", "mapper"]
+        # pose_prior_mapper 는 실행마다 결과가 달라(같은 자료 0.6 m · 5.1 m) 기준 미달이면 한 번 더 해 본 뒤 다음 방식으로
+        order = ["pose_prior_mapper", "pose_prior_mapper", "global_mapper", "mapper"] if use_gps else ["global_mapper", "mapper"]
         tried = []
         if prep["fish"]:
             single = self._fish_rig(colmap, env, db, img, prep)
@@ -608,7 +618,7 @@ class Job:
                 reg = len(read_images(single / "images.bin"))
                 tried.append(dict(dir=single, reg=reg, res=gps_check(single, img) if use_gps else None, ok=True, n_models=1))
         for i, mapper in enumerate(order):
-            sp = self.work / f"sparse_{mapper}"
+            sp = self.work / (f"sparse_{mapper}" + (f"_{order[:i].count(mapper) + 1}" if mapper in order[:i] else ""))
             if sp.exists():
                 shutil.rmtree(sp)
             sp.mkdir(parents=True)
@@ -651,14 +661,16 @@ class Job:
             reg = len(read_images(models[0] / "images.bin"))
             res = gps_check(models[0], img) if use_gps else None
             ok = reg >= 0.7 * n_img and (res is None or res["ok"])
-            self.log(tr(f"   {mapper}: {reg}/{n_img}장", f"   {mapper}: {reg}/{n_img} images") + ((tr(", GPS 와 어긋남 ", ", GPS error ") + f"{res['median']:.1f} m") if res else "") + (tr(" — 통과", " — passed") if ok else tr(" — 기준 미달", " — below threshold")))
+            self.log(tr(f"   {mapper}: {reg}/{n_img}장", f"   {mapper}: {reg}/{n_img} images") + ((tr(", GPS 와 어긋남 ", ", GPS error ") + f"{res['median']:.1f} m" + tr(f" (기준 {max(2.0, 0.01 * res['spread']):.1f} m)", f" (limit {max(2.0, 0.01 * res['spread']):.1f} m)")) if res else "") + (tr(" — 통과", " — passed") if ok else tr(" — 기준 미달", " — below threshold")))
             tried.append(dict(dir=models[0], reg=reg, res=res, ok=ok, n_models=len(models)))
             self.step_frac = (i + 1) / len(order)
             if ok:
                 break
         if not tried:
             raise RuntimeError(tr("촬영 위치를 계산하지 못했습니다 (사진끼리 겹치는 부분이 부족할 수 있음)", "Could not estimate camera poses (the photos may not overlap enough)"))
-        pick = max(tried, key=lambda t: (t["ok"], t["reg"], -(t["res"]["median"] if t["res"] else 0)))
+        # 통과한 것 → 사진을 거의 다 붙인 것(가장 많이 붙인 수의 95% 이상) 중 GPS 와 덜 어긋난 것 → 붙인 수
+        top = max(t["reg"] for t in tried)
+        pick = max(tried, key=lambda t: (t["ok"], t["reg"] >= 0.95 * top, -(t["res"]["median"] if t["res"] else 0), t["reg"]))
         best = pick["dir"]
         if not pick["ok"]:
             self.log(tr("   주의: 점검 기준을 통과한 결과가 없어 가장 나은 결과로 계속합니다 (결과가 기울거나 어긋날 수 있음)", "   Note: no result passed the checks — continuing with the best one (the result may be tilted or misplaced)"))
@@ -673,7 +685,11 @@ class Job:
             if up is None:
                 self.log(tr("   주의: 기울기 센서로 위 방향을 정하지 못해 결과가 기울어 보일 수 있습니다", "   Note: could not find 'up' from the motion sensor — the result may look tilted"))
         import os
-        if os.environ.get("HD_STUDIO_RETRI"):    # 시험용: 정해진 위치로 점을 더 만듦(삼각측량 각도 문턱을 낮추고 두 장만 본 점도)
+        # 점 다시 만들기: 정해진 위치로 점을 더 만듦(삼각측량 각도 문턱을 낮추고 두 장만 본 점도). 360 은 기본으로 켬 —
+        # 윈도 시험(2026-12-12, 360 순간 250): 점 15만 → 32만, PSNR +0.13 dB · 하위 10% +0.53 dB, 가우시안 17% 적음.
+        # HD_STUDIO_RETRI=0 이면 끔, =1 이면 일반 사진에도 켬(시험용)
+        retri = os.environ.get("HD_STUDIO_RETRI")
+        if (retri != "0") if retri else bool(prep["fish"] or has_pano):
             rt = self.work / "sparse_retri"
             if rt.exists():
                 shutil.rmtree(rt)
@@ -759,7 +775,12 @@ class Job:
             train_mp = max(min(1.0, long_side / max(c["w"], c["h"])) ** 2 * c["w"] * c["h"] for c in cams.values()) / 1e6
         except Exception:  # noqa: BLE001
             train_mp = 20.0
-        caps = [c for c in (P.get("splats"), auto_splat_cap(train_mp, log=self.log)) if c]
+        try:
+            from hd_colmap import read_images
+            n_train = len(read_images(s0 / "images.bin"))
+        except Exception:  # noqa: BLE001
+            n_train = 0
+        caps = [c for c in (P.get("splats"), auto_splat_cap(train_mp, log=self.log, n_images=n_train)) if c]
         cap = min(caps) if caps else None
 
         def it_of(f):
@@ -853,7 +874,8 @@ class Job:
                 extra = ()
                 if ck < steps and "growth-stop-iter" in flags:
                     extra = ("--growth-stop-iter", str(int(min(15000, steps) * ck / steps)))
-                parts.append(train_once(cdir / "dataset", cdir / "train", cap, ck, extra))
+                cc = [c for c in (P.get("splats"), auto_splat_cap(train_mp, n_images=ni)) if c]   # 칸의 사진 수로 다시
+                parts.append(train_once(cdir / "dataset", cdir / "train", min(cc) if cc else None, ck, extra))
                 done += ck
             final = train_dir / f"export_{steps}.ply"
             n = merge(parts, pl, final, log=self.log)
