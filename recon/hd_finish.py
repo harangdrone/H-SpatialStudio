@@ -19,7 +19,7 @@ import numpy as np
 
 from hd_align import save_transform, solve
 from hd_i18n import tr
-from hd_ply import transform_ply
+from hd_ply import transform_ply, vertex_count
 from hd_tiles import export, export_rad
 
 
@@ -37,6 +37,10 @@ def finish(sparse: Path, ply: Path, out: Path, photos: Path | None = None, name:
     n = transform_ply(ply, out / "model.ply", j["scale"], np.array(j["rotation"]), np.array(j["translation"]),
                       ["aligned by H-Spatial hd-recon (" + j["mode"] + ")"]
                       + [k + " " + j[k] for k in ("capturedAt", "capturedEnd") if j.get(k)], crop=crop)
+    n0 = vertex_count(ply)
+    if n0 > n:
+        log(tr(f"[정리] 촬영 범위 밖 배경·안개 같은 큰 가우시안 {n0 - n:,}개 뺌 ({n0:,} → {n:,})",
+               f"[cleanup] removed {n0 - n:,} background / haze-like splats outside the flight area ({n0:,} → {n:,})"))
     log(tr(f"[완료] H-Space 용 {out / 'model.ply'} (가우시안 {n:,}개)", f"[done] for H-Space: {out / 'model.ply'} ({n:,} Gaussians)"))
     info = None
     if j["mode"] == "gps":

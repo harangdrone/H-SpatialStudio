@@ -71,7 +71,7 @@ def load_splats(ply: Path, max_sh: int = 3, min_opacity: float = 0.0, max_dist: 
     xyz0 = col("x", "y", "z")
     keep = (opa >= min_opacity) & (np.abs(xyz0).max(1) < max_dist)   # SPZ 위치 범위(±2048 m) 밖 잡티 제거
     keep &= crop_mask(xyz0, crop)
-    keep &= big_mask(col("scale_0", "scale_1", "scale_2"), crop)
+    keep &= big_mask(col("scale_0", "scale_1", "scale_2"), crop, xyz=xyz0, opacity=col("opacity")[:, 0])   # model.ply 와 같은 규칙
     del xyz0
     D, opa = D[keep], opa[keep]
     pos = (FLIP_X @ col("x", "y", "z").T).T

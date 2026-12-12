@@ -4,8 +4,8 @@
 
   나누기:  COLMAP 점(3장 이상에서 본 것)을 위 방향(카메라로 구한 중력 방향)에 수직인 평면에 놓고,
            점 개수 가운데에서 긴 축을 번갈아 둘씩 나눔(칸마다 점 수가 비슷).
-  칸 범위: 맡은 칸(core) + 둘레 여유(margin, 칸 크기 비율) = 학습 범위. 바깥쪽 끝 칸은 바깥으로 끝없음.
-  사진:    학습 범위 안 점을 일정 비율 이상 본 사진, 또는 카메라 중심이 학습 범위 안인 사진.
+  칸 범위: 맡은 칸(core) + 둘레 겹침(모든 칸 같은 폭) = 학습 범위. 바깥쪽 끝 칸은 바깥으로 끝없음.
+  사진:    사진마다 맡은 칸 하나(본 점이 가장 많은 칸) + 이웃 칸 사진 일부(맡은 사진 수의 비율까지).
   합치기:  칸마다 결과 PLY 에서 가우시안 중심이 맡은 칸 안인 것만 남겨 이어 붙임(같은 COLMAP 좌표라 그대로).
 """
 from __future__ import annotations
@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import struct
 from pathlib import Path
 
 import numpy as np
@@ -40,8 +39,14 @@ def _obs_ids(im) -> np.ndarray:
     return np.frombuffer(im["raw"], dtype=[("x", "<f8"), ("y", "<f8"), ("id", "<i8")])["id"]
 
 
-def plan(sparse: Path, cells: int, margin: float = 0.15, min_share: float = 0.25, log=print) -> dict:
-    """칸 나누기 계획 → dict(basis, cells=[dict(lo, hi, tlo, thi, images=[이름…], points=n)])."""
+def plan(sparse: Path, cells: int, margin: float = 0.10, min_share: float = 0.4, extra: float = 0.4, log=print) -> dict:
+    """칸 나누기 계획 → dict(basis, up, overlap, cells=[dict(lo, hi, tlo, thi, owned, images=[이름…], points=n)]).
+
+    겹침 폭은 칸마다 같은 길이(margin × 칸 하나의 평균 한 변) — 칸 크기 비율로 하면 큰 칸(바깥 칸)의 겹침이 넓어져
+    거의 모든 사진이 들어감(2026-12-12 교량 621장: 3번 칸 맡은 257장 → 학습 575장).
+    사진: 사진마다 본 점이 가장 많이 있는 칸이 '맡은 칸'(점이 없으면 카메라 중심) — 사진 하나는 한 칸만 맡음.
+          칸마다 맡은 사진 + 이웃 사진(학습 범위 안 점이 min_share 이상인 것) 중 학습 범위 안 점을 많이 본 순으로
+          맡은 사진 수의 extra 배까지 — 칸마다 학습 사진이 맡은 사진의 (1 + extra) 배를 넘지 않음."""
     imgs, C, basis, up = _frame(sparse)
     ids, xyz, _, _, tracks = read_points(sparse / "points3D.bin")
     ids = np.array(ids, np.int64)
@@ -65,29 +70,60 @@ def plan(sparse: Path, cells: int, margin: float = 0.15, min_share: float = 0.25
         hi1, lo2 = hi.copy(), lo.copy()
         hi1[ax] = cut; lo2[ax] = cut
         boxes += [(lo2, hi, idx[~m], k - k1), (lo, hi1, idx[m], k1)]
-    # 학습 범위·사진 고르기
+    ext_all = np.maximum(np.percentile(p, 99, axis=0) - np.percentile(p, 1, axis=0), 1e-6)
+    width = float(margin * np.sqrt(ext_all[0] * ext_all[1] / cells))
+    # 점·카메라가 어느 칸(맡은 칸)에 있는지
+    def cell_of(X):
+        c = np.full(len(X), -1)
+        for k, (lo, hi, _) in enumerate(out):
+            c[np.all((X >= lo) & (X < hi), axis=1)] = k
+        return c
+    pcell = cell_of(P2)
+    ccell = cell_of(C @ basis.T)
     pid2row = {int(i): r for r, i in enumerate(ids)}
-    obs = [_obs_ids(im) for im in imgs]
-    cam2 = C @ basis.T
+    rows = []
+    for im in imgs:
+        o = _obs_ids(im)
+        rows.append(np.array([pid2row[int(i)] for i in o[o >= 0] if int(i) in pid2row], np.int64))
+    owner = np.array([np.bincount(pcell[r][pcell[r] >= 0], minlength=cells).argmax() if (pcell[r] >= 0).any() else ccell[i]
+                      for i, r in enumerate(rows)])
     res = []
-    for lo, hi, idx in out:
-        q = p[idx]
-        qlo, qhi = np.percentile(q, 1, axis=0), np.percentile(q, 99, axis=0)
-        size = np.maximum(qhi - qlo, 1e-6)
-        tlo = np.where(np.isinf(lo), -np.inf, lo - margin * size)
-        thi = np.where(np.isinf(hi), np.inf, hi + margin * size)
+    for k, (lo, hi, idx) in enumerate(out):
+        tlo = np.where(np.isinf(lo), -np.inf, lo - width)
+        thi = np.where(np.isinf(hi), np.inf, hi + width)
         inside = np.all((P2 >= tlo) & (P2 < thi), axis=1)
-        names = []
-        for im, o, c in zip(imgs, obs, cam2):
-            o = o[o >= 0]
-            rows = np.array([pid2row[int(i)] for i in o if int(i) in pid2row], np.int64)
-            share = inside[rows].mean() if len(rows) else 0.0
-            if share >= min_share or np.all((c >= tlo) & (c < thi)):
-                names.append(im["name"])
-        res.append(dict(lo=lo.tolist(), hi=hi.tolist(), tlo=tlo.tolist(), thi=thi.tolist(),
+        own = [i for i in range(len(imgs)) if owner[i] == k]
+        cand = []
+        for i, r in enumerate(rows):
+            if owner[i] == k or not len(r):
+                continue
+            n_in = int(inside[r].sum())
+            if n_in / len(r) >= min_share:
+                cand.append((n_in, i))
+        cand.sort(reverse=True)
+        add = [i for _, i in cand[:int(np.ceil(extra * len(own)))]]
+        names = [imgs[i]["name"] for i in sorted(own + add)]
+        res.append(dict(lo=lo.tolist(), hi=hi.tolist(), tlo=tlo.tolist(), thi=thi.tolist(), owned=len(own),
                         images=names, points=int(inside.sum())))
-        log(f"   칸 {len(res)}: 사진 {len(names)}장, 점 {int(inside.sum()):,}개")
-    return dict(basis=basis.tolist(), up=up.tolist(), cells=res)
+        log(f"   칸 {k + 1}: 맡은 사진 {len(own)}장 + 이웃 {len(add)}장, 점 {int(inside.sum()):,}개")
+    return dict(basis=basis.tolist(), up=up.tolist(), overlap=width, cells=res)
+
+
+def to_json(pl: dict) -> str:
+    """표준 JSON(끝없음 = null) — 브라우저 JSON.parse 도 읽게."""
+    def fix(v):
+        if isinstance(v, float) and not np.isfinite(v):
+            return None
+        if isinstance(v, dict):
+            return {k: fix(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [fix(x) for x in v]
+        return v
+    return json.dumps(fix(pl), indent=1, ensure_ascii=False, allow_nan=False)
+
+
+def _bound(v, sign):
+    return np.array([sign * np.inf if x is None else x for x in v], np.float64)
 
 
 def make_subset(ds: Path, cell: dict, basis, dst: Path):
@@ -102,18 +138,22 @@ def make_subset(ds: Path, cell: dict, basis, dst: Path):
     write_images(s_out / "images.bin", imgs)
     ids, xyz, rgb, err, tracks = read_points(s_in / "points3D.bin")
     P2 = xyz @ np.array(basis).T
-    m = np.all((P2 >= np.array(cell["tlo"])) & (P2 < np.array(cell["thi"])), axis=1)
+    m = np.all((P2 >= _bound(cell["tlo"], -1)) & (P2 < _bound(cell["thi"], 1)), axis=1)
     sel = np.nonzero(m)[0]
     write_points(s_out / "points3D.bin", [ids[i] for i in sel], xyz[sel], [rgb[i] for i in sel], [err[i] for i in sel],
                  [tracks[i] for i in sel])
-    for im in imgs:                                       # 사진은 복사하지 않고 링크(윈도는 링크 권한이 없으면 복사)
-        src, d = ds / "images" / im["name"], dst / "images" / im["name"]
+    how = set()
+    for im in imgs:              # 사진은 복사하지 않고 하드링크 → 심볼릭 링크 → (둘 다 안 되면) 복사
+        src, d = ds / "images" / im["name"], dst / "images" / im["name"]   # 윈도: 하드링크는 같은 드라이브면 권한 필요 없음
         d.parent.mkdir(parents=True, exist_ok=True)
         try:
-            os.symlink(src.resolve(), d)
+            os.link(src, d); how.add("link")
         except OSError:
-            shutil.copy2(src, d)
-    return len(imgs), len(sel)
+            try:
+                os.symlink(src.resolve(), d); how.add("symlink")
+            except OSError:
+                shutil.copy2(src, d); how.add("copy")
+    return len(imgs), len(sel), how
 
 
 def merge(plys: list[Path], plan_: dict, dst: Path, log=print) -> int:
@@ -128,7 +168,7 @@ def merge(plys: list[Path], plan_: dict, dst: Path, log=print) -> int:
             raise RuntimeError(f"칸마다 PLY 속성이 다릅니다: {ply}")
         ix = {p: i for i, p in enumerate(props)}
         P2 = D[:, [ix["x"], ix["y"], ix["z"]]].astype(np.float64) @ basis.T
-        m = np.all((P2 >= np.array(cell["lo"])) & (P2 < np.array(cell["hi"])), axis=1)
+        m = np.all((P2 >= _bound(cell["lo"], -1)) & (P2 < _bound(cell["hi"], 1)), axis=1)
         parts.append(D[m]); total += int(m.sum())
         log(f"   칸 {len(parts)} 결과: {len(D):,} → 맡은 칸 {int(m.sum()):,}")
     write_ply(dst, props0, np.concatenate(parts), comments=[f"comment merged from {len(plys)} partitions by H-Spatial Studio"])

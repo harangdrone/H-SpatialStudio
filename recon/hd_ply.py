@@ -62,6 +62,17 @@ def read_ply(path: Path):
     return props, data, comments
 
 
+def vertex_count(path: Path) -> int:
+    """PLY 머리의 가우시안 수."""
+    with open(path, "rb") as f:
+        for line in f:
+            if line.startswith(b"element vertex"):
+                return int(line.split()[2])
+            if line.startswith(b"end_header"):
+                break
+    return 0
+
+
 def write_ply(path: Path, props, data, comments=()):
     head = ["ply", "format binary_little_endian 1.0", *comments, f"element vertex {len(data)}",
             *[f"property float {p}" for p in props], "end_header"]

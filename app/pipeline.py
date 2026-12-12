@@ -666,15 +666,15 @@ class Job:
         train_dir.mkdir()
         import os
         steps = int(os.environ.get("HD_STUDIO_STEPS") or P["steps"])   # 시험용으로 학습 횟수만 줄일 때
-        every = max(steps // 10, 500)
         t0w = {"t": time.time()}
         span = {"a": 0.0, "b": 1.0}                         # 나눠 학습할 때 이 칸이 차지하는 진행률 구간
 
-        def watch_exports(stop_watch, train_dir):
+        def watch_exports(stop_watch, train_dir, steps):
             # Brush 는 진행률을 출력하지 않음 → 중간 저장 파일(10% 마다)이 생긴 시각으로 남은 시간을 추정
             seen_at, files = {}, {}
             t_train = t0w["t"]
-            while not stop_watch.wait(2):
+            while True:
+                stopped = stop_watch.wait(2)                       # 멈춘 뒤에도 한 번 더 봄 — 마지막 저장 줄이 빠지지 않게
                 for f in train_dir.glob("export_*.ply"):          # Brush 는 export_0500.ply 처럼 0 을 붙임
                     m = re.match(r"export_(\d+)\.ply", f.name)
                     if m and int(m.group(1)) not in seen_at:
@@ -694,6 +694,8 @@ class Job:
                     self.step_frac = span["a"] + (span["b"] - span["a"]) * min(0.99, (time.time() - t_train) / (per_step * steps))
                 else:
                     self.step_frac = span["a"] + (span["b"] - span["a"]) * min(0.05, (time.time() - t_train) / 1200)
+                if stopped:
+                    return
         benv = dict(os.environ, RUST_LOG="warn")
         flags = brush_flags(brush)
         # 가우시안 수 상한: 프리셋 값과 그래픽 메모리로 정한 값 중 작은 것 (고품질은 프리셋 상한이 없어 메모리 기준만)
@@ -709,8 +711,9 @@ class Job:
         def it_of(f):
             return int(re.findall(r"\d+", f.name)[-1])
 
-        def train_once(ds, train_dir, cap):
-            """학습 한 번(멈추면 상한을 줄여 한 번 더) → 마지막 저장 PLY."""
+        def train_once(ds, train_dir, cap, steps=steps, extra=()):
+            """학습 한 번(멈추면 상한을 줄여 한 번 더) → 마지막 저장 PLY. extra = Brush 에 더 넘길 옵션."""
+            every = max(steps // 10, 500)
             def exports():
                 return sorted(train_dir.glob("export_*.ply"), key=it_of)
 
@@ -718,14 +721,15 @@ class Job:
                 cmd = [brush, ds, "--total-train-iters" if "total-train-iters" in flags else "--total-steps", str(steps),
                        "--sh-degree", str(P["sh"]), "--max-resolution", str(long_side),
                        "--export-every", str(every), "--eval-every", str(steps * 10), "--export-path", train_dir,
-                       "--export-name", "export_{iter}.ply"]
+                       "--export-name", "export_{iter}.ply", *extra]
                 if cap and "max-splats" in flags:                  # 가우시안 수 상한(그래픽 메모리·속도·파일 크기)
                     cmd += ["--max-splats", str(cap)]
                 if prep.get("exposure") and "exposure-compensation" in flags:   # 하랑드론 빌드: 사진마다 다른 밝기·색 보정
                     cmd.append("--exposure-compensation")
                 t0w["t"] = time.time()
                 stop_watch = threading.Event()
-                threading.Thread(target=watch_exports, args=(stop_watch, train_dir), daemon=True).start()
+                watcher = threading.Thread(target=watch_exports, args=(stop_watch, train_dir, steps), daemon=True)
+                watcher.start()
                 err = None
                 try:
                     self.run(cmd, env=benv, cwd=train_dir)           # Brush 가 만드는 target/autotune 캐시를 작업 폴더에
@@ -733,6 +737,7 @@ class Job:
                     err = e
                 finally:
                     stop_watch.set()
+                    watcher.join(timeout=10)
                 cands = exports()
                 last_it = it_of(cands[-1]) if cands else 0
                 # Brush 는 그래픽 장치 오류가 나도 코드 0 으로 끝날 때가 있음 → 마지막 저장 반복 수로 끝까지 했는지 확인
@@ -767,19 +772,35 @@ class Job:
         if cells <= 1:
             final = train_once(ds, train_dir, cap)
         else:
-            from hd_partition import make_subset, merge, plan
+            from hd_partition import make_subset, merge, plan, to_json
             self.log(tr(f"   큰 장면이라 {cells}칸으로 나눠 학습합니다 (칸마다 가우시안 최대 {(cap or 0) / 1e6:.1f}백만 개)",
                         f"   Large scene: training in {cells} parts (up to {(cap or 0) / 1e6:.1f} million splats each)"))
             pl = plan(s0, cells, log=self.log)
-            (train_dir / "partition.json").write_text(json.dumps(pl, indent=1), encoding="utf-8")
+            # 칸마다 반복 수 = 학습 사진 수 비례(사진 한 장을 보는 횟수가 한 번 학습과 같음) — 학습 시간이 칸 수 × 가 아니라
+            # 사진 합계(맡은 사진 × 약 1.4) 비례. 가우시안이 늘어나는 구간(Brush 기본 15,000/30,000)도 같은 비율로 줄임.
+            n_all = sum(c["owned"] for c in pl["cells"])
+            for c in pl["cells"]:
+                c["steps"] = int(min(steps, max(0.3 * steps, steps * len(c["images"]) / n_all)) // 100 * 100)
+            (train_dir / "partition.json").write_text(to_json(pl), encoding="utf-8")
+            done, total_steps = 0, sum(c["steps"] for c in pl["cells"])
+            self.log(tr(f"   반복 수 합계 {total_steps:,}회 (한 번에 학습하면 {steps:,}회)", f"   {total_steps:,} steps in all ({steps:,} in one run)"))
             parts = []
             for k, cell in enumerate(pl["cells"]):
                 cdir = self.work / "parts" / f"c{k + 1}"
-                ni, npts = make_subset(ds, cell, pl["basis"], cdir / "dataset")
-                self.log(tr(f"   칸 {k + 1}/{cells} 학습 (사진 {ni}장, 점 {npts:,}개)", f"   Part {k + 1}/{cells} (photos {ni}, points {npts:,})"))
+                ni, npts, how = make_subset(ds, cell, pl["basis"], cdir / "dataset")
+                if "copy" in how:
+                    self.log(tr("   주의: 사진 링크를 만들 수 없어 칸마다 사진을 복사했습니다 (작업 폴더가 커짐)",
+                                "   Note: could not link the photos, so each part has a copy (larger work folder)"))
+                ck = cell["steps"]
+                self.log(tr(f"   칸 {k + 1}/{cells} 학습 (사진 {ni}장 — 맡은 사진 {cell['owned']}장, 점 {npts:,}개, {ck:,}회)",
+                            f"   Part {k + 1}/{cells} (photos {ni} — {cell['owned']} owned, points {npts:,}, {ck:,} steps)"))
                 (cdir / "train").mkdir(parents=True, exist_ok=True)
-                span["a"], span["b"] = k / cells, (k + 1) / cells
-                parts.append(train_once(cdir / "dataset", cdir / "train", cap))
+                span["a"], span["b"] = done / total_steps, (done + ck) / total_steps
+                extra = ()
+                if ck < steps and "growth-stop-iter" in flags:
+                    extra = ("--growth-stop-iter", str(int(min(15000, steps) * ck / steps)))
+                parts.append(train_once(cdir / "dataset", cdir / "train", cap, ck, extra))
+                done += ck
             final = train_dir / f"export_{steps}.ply"
             n = merge(parts, pl, final, log=self.log)
             self.log(tr(f"   {cells}칸을 합쳤습니다 (가우시안 {n:,}개)", f"   Merged {cells} parts ({n:,} splats)"))
@@ -836,7 +857,7 @@ class Job:
         import os
         if os.environ.get("HD_STUDIO_KEEP_WORK"):
             return
-        freed = 0
+        freed, seen = 0, set()
         targets = [*self.work.glob("sparse_*"), self.work / "images", self.work / "masks", self.work / "dataset" / "images", self.work / "dataset" / "masks",
                    self.work / "dataset" / "stereo", self.work / "train", self.work / "parts", self.work / "mesh",
                    self.work / "database.db", self.work / "database.db-shm", self.work / "database.db-wal"]
@@ -845,7 +866,11 @@ class Job:
                 continue
             try:
                 if t.is_dir():
-                    freed += sum(f.stat().st_size for f in t.rglob("*") if f.is_file() and not f.is_symlink())   # 나눠 학습 칸의 사진은 링크
+                    for f in t.rglob("*"):                         # 나눠 학습 칸의 사진은 링크(하드링크는 한 번만 셈)
+                        if f.is_file() and not f.is_symlink():
+                            st = f.stat()
+                            if (st.st_dev, st.st_ino) not in seen:
+                                seen.add((st.st_dev, st.st_ino)); freed += st.st_size
                     shutil.rmtree(t, ignore_errors=True)
                 else:
                     freed += t.stat().st_size
