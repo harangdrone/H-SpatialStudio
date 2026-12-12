@@ -92,6 +92,15 @@ def extra_brush_args() -> list[str]:
     return shlex.split(os.environ.get("HD_STUDIO_BRUSH_ARGS", ""), posix=not IS_WIN)
 
 
+def eval_args(steps: int) -> list[str]:
+    """HD_STUDIO_EVAL=N(시험용): 사진 N장마다 1장을 학습에서 빼 두고 끝에 그 시점을 그려 export 폴더 eval_<회>/ 에 저장(화질 비교용)."""
+    import os
+    n = os.environ.get("HD_STUDIO_EVAL")
+    if n and int(n) > 1:
+        return ["--eval-split-every", str(int(n)), "--eval-every", str(steps), "--eval-save-to-disk"]
+    return ["--eval-every", str(steps * 10)]
+
+
 def ply_count(path: Path) -> int | None:
     """PLY 머리말의 점(가우시안) 수."""
     try:
@@ -761,7 +770,7 @@ class Job:
             for attempt in (1, 2):
                 cmd = [brush, ds, "--total-train-iters" if "total-train-iters" in flags else "--total-steps", str(steps),
                        "--sh-degree", str(P["sh"]), "--max-resolution", str(long_side),
-                       "--export-every", str(every), "--eval-every", str(steps * 10), "--export-path", train_dir,
+                       "--export-every", str(every), *eval_args(steps), "--export-path", train_dir,
                        "--export-name", "export_{iter}.ply", *extra, *extra_brush_args()]
                 if cap and "max-splats" in flags:                  # 가우시안 수 상한(그래픽 메모리·속도·파일 크기)
                     cmd += ["--max-splats", str(cap)]
