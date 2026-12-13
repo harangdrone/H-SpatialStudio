@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from engines import IS_WIN, app_dir, brush_flags, colmap_env, find_brush, find_colmap, gpu_memory_gb, has_nvidia
+from engines import IS_WIN, app_dir, brush_flags, colmap_env, find_brush, find_colmap, gpu_memory_gb, gpu_total_gb, has_nvidia
 
 HERE = Path(__file__).resolve().parent
 for cand in (HERE / "recon", HERE.parent / "recon"):
@@ -36,34 +36,43 @@ import media  # noqa: E402
 from media import IMG_EXT, VID_EXT  # noqa: E402,F401  (studio.py 에서 씀)
 
 EXPOSURE_SPREAD_ON = 1.0      # 스톱 — 이보다 노출이 퍼진 사진 묶음이면 사진별 밝기 보정 (HGC 드론 0.6스톱: 효과 없음)
-# 그래픽 메모리 1 GB 당 가우시안 수 상한(학습 사진 20메가화소 기준). 교량 621장(23메가화소)을 RTX 4080 노트북(12 GB)에서
-# 상한 없이 학습하면 약 490만 개를 넘긴 1만 회 무렵 장치 오류로 멈춤. 33만/GB(356만 개) 최대 7.9 GB · 40만/GB(435만 개) 최대 8.9 GB 로
-# 둘 다 3만 회 완주(2026-12-06) → 40만. 사진이 더 크면 √(20/화소) 만큼 줄임
-SPLATS_PER_GB = 400_000
-
-
-IMAGES_FULL_CAP = 1500   # 학습 사진이 이보다 많으면 상한을 √(1500/장 수) 만큼 줄임 — 윈도 시험(2026-12-12, RTX 4080 12 GB, 상한 470만):
-                         # 621장 435만 · 2030장 361만은 끝까지, 3206장(360 순간 250)은 369만~449만에서 메모리 부족으로 멈춤(네 번 모두).
-                         # 3206장 → 320만, 그때 다시 학습한 300만·250만은 끝까지 갔고 PSNR 도 가장 좋았음
-
-
-def auto_splat_cap(train_mp: float, log=None, n_images: int = 0) -> int | None:
-    """그래픽 메모리 · 학습 사진 크기 · 사진 수로 정하는 가우시안 수 상한. 메모리를 모르면 None."""
-    gb = gpu_memory_gb()
+def engine_splat_cap(long_px: float, penalty: bool = False, log=None) -> int | None:
+    """처음 상한 식(엔진 문서 4-2): (0.8 × 그래픽 메모리 GB − 1.0)e9 ÷ (2,700 B × (학습 긴 변/1600)^1.5 × 벌점 계수 0.7|1), 최소 30만.
+    사진 수는 넣지 않음 — 사진은 그래픽 메모리가 아니라 RAM 에 있음(2,030장·3,206장이 같은 개수에서 같은 메모리).
+    윈도 RTX 4080 12 GB 360 사진 1600 px 에서 멈춘 최저 369만 → 식 319만. 메모리를 모르면 None."""
+    gb = gpu_total_gb()
     if not gb:
         return None
-    cap = SPLATS_PER_GB * gb * min(1.0, (20.0 / max(train_mp, 1.0)) ** 0.5) * min(1.0, (IMAGES_FULL_CAP / max(n_images, 1)) ** 0.5)
-    cap = int(min(max(cap, 1_000_000), 8_000_000) // 100_000 * 100_000)
+    per = 2700.0 * (max(long_px, 1.0) / 1600.0) ** 1.5 * (0.7 if penalty else 1.0)
+    cap = int(max((0.8 * gb - 1.0) * 1e9 / per, 300_000))
     if log:
-        many = n_images > IMAGES_FULL_CAP
-        log(tr(f"   그래픽 메모리 {gb:.0f} GB · 학습 사진 {train_mp:.0f}메가화소" + (f" · {n_images:,}장" if many else "") + f" → 가우시안 최대 {cap / 1e6:.1f}백만 개",
-               f"   GPU memory {gb:.0f} GB · training photos {train_mp:.0f} MP" + (f" · {n_images:,} photos" if many else "") + f" → at most {cap / 1e6:.1f} million splats"))
+        log(tr(f"   그래픽 메모리 {gb:.1f} GB · 학습 사진 긴 변 {long_px:.0f} px" + (" · 벌점" if penalty else "") + f" → 가우시안 최대 {cap / 1e6:.2f}백만 개",
+               f"   GPU memory {gb:.1f} GB · training long side {long_px:.0f} px" + (" · penalty" if penalty else "") + f" → at most {cap / 1e6:.2f} million splats"))
     return cap
+
+
+def penalty_on(args) -> bool:
+    """--opacity-reg/--scale-reg 를 0 보다 크게 주면 벌점 학습(상한 식 계수 0.7)."""
+    args = list(args)
+    for i, a in enumerate(args):
+        k, _, v = a.partition("=")
+        if k in ("--opacity-reg", "--scale-reg"):
+            v = v or (args[i + 1] if i + 1 < len(args) else "0")
+            try:
+                if float(v) > 0:
+                    return True
+            except ValueError:
+                pass
+    return False
+
+
+NEW_ENGINE_FLAGS = ("checkpoint-every", "resume", "gpu-mem-budget")   # 하랑드론 엔진 hs-main 7c04804f 부터. 옛 엔진(dev.3·공식 Brush)엔 없음
+CHECKPOINT_EVERY = 2000
 
 
 # 촬영 자리가 SPLIT_ABOVE 를 넘을 때만 칸으로 나눠 학습(칸마다 약 IMAGES_PER_CELL 자리). 예전 기준(450 자리 넘으면 300 자리마다 한 칸)은
 # 교량 621장을 3칸으로 나눴는데, 한 번에 학습(2시간 8분)이 나눠 학습 1차(6시간)·2차(2시간 55분)보다 빠르고 깨끗했고 12 GB 에서도 끝까지 감
-# (윈도 2026-12-12, 2차는 화면 전체에 안개). 사진이 많으면 가우시안 상한을 줄이는 규칙(IMAGES_FULL_CAP)이 있어 1,500 자리까지는 한 번에.
+# (윈도 2026-12-12, 2차는 화면 전체에 안개). 1,500 자리까지는 한 번에 — 가우시안 상한은 그래픽 메모리 식(engine_splat_cap)으로.
 SPLIT_ABOVE = 1500
 IMAGES_PER_CELL = 600
 
@@ -99,7 +108,34 @@ def extra_brush_args() -> list[str]:
     """HD_STUDIO_BRUSH_ARGS(시험용) — Brush 에 더 넘길 옵션(공백으로 나눔)."""
     import os
     import shlex
-    return shlex.split(os.environ.get("HD_STUDIO_BRUSH_ARGS", ""), posix=not IS_WIN)
+    args = shlex.split(os.environ.get("HD_STUDIO_BRUSH_ARGS", ""), posix=not IS_WIN)
+    out, skip = [], False
+    for a in args:                  # --max-splats 는 Studio 가 직접 넣으므로 빼고 splats_override() 로 (두 번 주면 Brush 가 거부)
+        if skip:
+            skip = False
+            continue
+        if a == "--max-splats":
+            skip = True
+            continue
+        if a.startswith("--max-splats="):
+            continue
+        out.append(a)
+    return out
+
+
+def splats_override() -> int | None:
+    """시험용 가우시안 상한(식보다 커도): HD_STUDIO_SPLATS › HD_STUDIO_BRUSH_ARGS 의 --max-splats. 멈추면 아래 규칙(이어서·70%) 그대로."""
+    import os
+    import shlex
+    if os.environ.get("HD_STUDIO_SPLATS"):
+        return int(os.environ["HD_STUDIO_SPLATS"])
+    args = shlex.split(os.environ.get("HD_STUDIO_BRUSH_ARGS", ""), posix=not IS_WIN)
+    for i, a in enumerate(args):
+        if a == "--max-splats" and i + 1 < len(args):
+            return int(args[i + 1])
+        if a.startswith("--max-splats="):
+            return int(a.split("=", 1)[1])
+    return None
 
 
 def eval_args(steps: int) -> list[str]:
@@ -197,6 +233,8 @@ class Job:
         self.step_frac = 0.0
         self.done_steps: list[str] = []
         self.timing: dict[str, float] = {}
+        self.hs_lines: list[str] = []   # 엔진 HS_FAIL·HS_MEM·HS_CKPT·HS_RESUME 줄 (timing.json engine)
+        self.last_code, self.last_hs = None, []
         self.state = "ready"        # ready · running · done · failed · cancelled
         self.error = None
         self.result = None
@@ -249,17 +287,26 @@ class Job:
         self._proc = subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=cwd,
                                       text=True, encoding="utf-8", errors="replace", creationflags=flags)
         tail = []
+        self.last_code, self.last_hs = None, []
         for line in self._proc.stdout:
             line = line.rstrip()
             if not line:
                 continue
-            tail = (tail + [line])[-40:]
+            m = re.search(r"\bHS_(FAIL|MEM|CKPT|RESUME)\b.*", line)   # 하랑드론 엔진 알림 줄(로그 머리말 뒤에도) → 기록·요약(timing.json engine)
+            if m:
+                hs = m.group(0)[:300]
+                self.last_hs.append(hs)
+                self.hs_lines.append(hs)
+                self.log("   " + hs)
+                continue
+            tail = (tail + [line])[-40:]     # 실패 때 보여 줄 끝 줄(HS_ 줄은 위에서 이미 남김)
             if watch:
                 watch(line)
             if (re.search(r"(error|failed|warning: .*fail)", line, re.I) and not re.search(r"\b0 failed|failed to reconstruct 0", line)) \
                     or line.startswith(("E2", "F2")):
                 self.log("  " + line[-300:])
         code = self._proc.wait()
+        self.last_code = code
         if self._cancel:
             raise Cancelled()
         if code != 0:
@@ -295,7 +342,7 @@ class Job:
             self.log(tr("오류: ", "Error: ") + str(e))
         finally:
             (self.out / "timing.json").write_text(json.dumps(dict(preset=self.preset_key, timing=self.timing, total=time.time() - self.t0,
-                                                                  state=self.state), ensure_ascii=False, indent=1), encoding="utf-8")
+                                                                  state=self.state, engine=self.hs_lines), ensure_ascii=False, indent=1), encoding="utf-8")
 
     def _prepare(self, img: Path, P: dict):
         """입력 폴더의 사진·영상·360 을 work/images 아래 COLMAP 용 사진으로."""
@@ -772,33 +819,50 @@ class Job:
                     return
         benv = dict(os.environ, RUST_LOG="warn")
         flags = brush_flags(brush)
-        # 가우시안 수 상한: 프리셋 값과 그래픽 메모리로 정한 값 중 작은 것 (고품질은 프리셋 상한이 없어 메모리 기준만)
+        # 가우시안 수 상한: 프리셋 값과 그래픽 메모리 식(engine_splat_cap)으로 정한 값 중 작은 것 (고품질은 프리셋 상한이 없어 식만)
         long_side = P["max_size"] or 16384
         try:
             cams = fisheye.read_cameras(s0 / "cameras.bin")
-            train_mp = max(min(1.0, long_side / max(c["w"], c["h"])) ** 2 * c["w"] * c["h"] for c in cams.values()) / 1e6
+            train_long = max(min(long_side, max(c["w"], c["h"])) for c in cams.values())
         except Exception:  # noqa: BLE001
-            train_mp = 20.0
-        try:
-            from hd_colmap import read_images
-            n_train = len(read_images(s0 / "images.bin"))
-        except Exception:  # noqa: BLE001
-            n_train = 0
-        caps = [c for c in (P.get("splats"), auto_splat_cap(train_mp, log=self.log, n_images=n_train)) if c]
-        cap = min(caps) if caps else None
-        if os.environ.get("HD_STUDIO_SPLATS"):          # 시험용: 가우시안 상한을 직접(자동 상한보다 커도) — 멈추면 아래 다시 학습 규칙 그대로
-            cap = int(os.environ["HD_STUDIO_SPLATS"])
+            train_long = 5472.0
+        newer = all(f in flags for f in NEW_ENGINE_FLAGS)   # 새 엔진만: 메모리 지키기·체크포인트·이어서 학습
+        vram = gpu_total_gb()
+        penalty = penalty_on(extra_brush_args())
+
+        def splat_cap(log=None):
+            c = [x for x in (P.get("splats"), engine_splat_cap(train_long, penalty, log=log)) if x]
+            return min(c) if c else None
+        cap = splat_cap(self.log)
+        if splats_override():                           # 시험용: 가우시안 상한을 직접(식보다 커도) — 멈추면 아래 다시 학습 규칙 그대로
+            cap = splats_override()
+        if newer:
+            self.log(tr(f"   엔진: 메모리 지키기 {vram or 0:.1f} GB · 체크포인트 {CHECKPOINT_EVERY:,}회마다 (멈추면 이어서 학습)",
+                        f"   Engine: memory guard {vram or 0:.1f} GB · checkpoint every {CHECKPOINT_EVERY:,} steps (resume if stopped)"))
 
         def it_of(f):
             return int(re.findall(r"\d+", f.name)[-1])
 
         def train_once(ds, train_dir, cap, steps=steps, extra=()):
-            """학습 한 번(멈추면 상한을 줄여 한 번 더) → 마지막 저장 PLY. extra = Brush 에 더 넘길 옵션."""
+            """학습 한 번 → 마지막 저장 PLY. extra = Brush 에 더 넘길 옵션.
+            멈추면: 새 엔진이고 메모리 부족(코드 3)·체크포인트가 있으면 멈춘 개수의 85% 로 이어서 학습, 그래도 안 되면(또는 옛 엔진)
+            멈춘 개수의 70% 로 처음부터 한 번 더."""
             every = max(steps // 10, 500)
+            ckpt = Path(train_dir) / "checkpoint" / "train.hsck"
+
             def exports():
                 return sorted(train_dir.glob("export_*.ply"), key=it_of)
 
-            for attempt in (1, 2):
+            def fail_splats():   # 마지막 HS_FAIL 줄의 splats=
+                for ln in reversed(self.last_hs):
+                    m = re.match(r"HS_FAIL \w+ .*?splats=(\d+)", ln)
+                    if m:
+                        return int(m.group(1))
+                return None
+
+            resumed = restarted = False
+            resume = None
+            while True:
                 cmd = [brush, ds, "--total-train-iters" if "total-train-iters" in flags else "--total-steps", str(steps),
                        "--sh-degree", str(P["sh"]), "--max-resolution", str(long_side),
                        "--export-every", str(every), *eval_args(steps), "--export-path", train_dir,
@@ -807,6 +871,12 @@ class Job:
                     cmd += ["--max-splats", str(cap)]
                 if prep.get("exposure") and "exposure-compensation" in flags:   # 하랑드론 빌드: 사진마다 다른 밝기·색 보정
                     cmd.append("--exposure-compensation")
+                if newer:
+                    if vram and os.environ.get("HD_STUDIO_MEMGUARD", "1") != "0":   # 시험용 HD_STUDIO_MEMGUARD=0 이면 뺌
+                        cmd += ["--gpu-mem-budget", f"{vram:.1f}"]      # 실행 중 안전장치: 75% 넘으면 늘리기만 멈춤
+                    cmd += ["--checkpoint-every", str(CHECKPOINT_EVERY)]
+                    if resume:
+                        cmd += ["--resume", resume]
                 t0w["t"] = time.time()
                 stop_watch = threading.Event()
                 watcher = threading.Thread(target=watch_exports, args=(stop_watch, train_dir, steps), daemon=True)
@@ -821,25 +891,35 @@ class Job:
                     watcher.join(timeout=10)
                 cands = exports()
                 last_it = it_of(cands[-1]) if cands else 0
-                # Brush 는 그래픽 장치 오류가 나도 코드 0 으로 끝날 때가 있음 → 마지막 저장 반복 수로 끝까지 했는지 확인
+                # 옛 Brush 는 그래픽 장치 오류가 나도 코드 0 으로 끝날 때가 있음 → 마지막 저장 반복 수로 끝까지 했는지 확인
                 if err is None and last_it >= steps:
                     break
-                n_last = ply_count(cands[-1]) if cands else None
+                n_last = fail_splats() or (ply_count(cands[-1]) if cands else None)
                 self.log(tr(f"   학습이 {last_it:,}/{steps:,}회에서 멈췄습니다", f"   Training stopped at {last_it:,}/{steps:,} steps")
                          + (f" ({err})" if err else "")
                          + (tr(f" — 그때 가우시안 {n_last:,}개", f" — {n_last:,} splats at that point") if n_last else ""))
-                if attempt == 2 or not n_last or "max-splats" not in flags:
+                if newer and not resumed and not restarted and self.last_code == 3 and ckpt.exists() and n_last:
+                    # 메모리 부족 → 마지막 체크포인트부터 상한을 멈춘 개수의 85% 로 이어서 (앞 학습을 버리지 않음)
+                    resumed, resume = True, str(ckpt)
+                    cap = max(300_000, int(n_last * 0.85))
+                    self.log(tr(f"   마지막 체크포인트부터 가우시안 최대 {cap / 1e6:.2f}백만 개로 이어서 학습합니다",
+                                f"   Resuming from the last checkpoint with at most {cap / 1e6:.2f} million splats"))
+                    continue
+                if restarted or not n_last or "max-splats" not in flags:
                     raise RuntimeError(tr(f"3DGS 학습이 {last_it:,}/{steps:,}회에서 멈췄습니다. 그래픽 메모리가 부족했을 수 있습니다 — "
                                           "'빠르게'·'보통'으로 다시 하거나 사진 수를 줄여 주세요 (중간 결과는 work/train 에 있음)",
                                           f"3DGS training stopped at {last_it:,}/{steps:,} steps, probably out of GPU memory — "
                                           "try again with Fast or Normal, or with fewer photos (partial result in work/train)"))
-                # 한 번 더: 멈춘 때 가우시안 수의 70% 를 상한으로 처음부터 다시 학습 (중간 결과로 이어 하기는 엔진이 아직 못 함)
-                cap = max(500_000, int(min(n_last, cap or n_last) * 0.7) // 100_000 * 100_000)
+                # 한 번 더: 멈춘 때 가우시안 수의 70% 를 상한으로 처음부터 다시 학습
+                restarted, resume = True, None
+                cap = max(300_000, int(min(n_last, cap or n_last) * 0.7) // 100_000 * 100_000)   # 식 최소와 같게(멈춘 개수보다 크지 않게)
                 self.log(tr(f"   가우시안 최대 {cap / 1e6:.1f}백만 개로 줄여 처음부터 다시 학습합니다",
                              f"   Training again from the start with at most {cap / 1e6:.1f} million splats"))
                 for f in cands:
                     f.unlink(missing_ok=True)
+                shutil.rmtree(ckpt.parent, ignore_errors=True)
                 self.step_frac = span["a"]
+            shutil.rmtree(ckpt.parent, ignore_errors=True)     # 끝까지 갔으면 체크포인트(가우시안 450만 개 약 1.7 GB)는 지움
             cands = exports()
             final = cands[-1]                                  # 가장 마지막 반복의 저장 파일
             for f in cands[:-1]:                               # 학습이 끝나는 순간 남은 중간 저장 정리
@@ -879,8 +959,7 @@ class Job:
                 extra = ()
                 if ck < steps and "growth-stop-iter" in flags:
                     extra = ("--growth-stop-iter", str(int(min(15000, steps) * ck / steps)))
-                cc = [c for c in (P.get("splats"), auto_splat_cap(train_mp, n_images=ni)) if c]   # 칸의 사진 수로 다시
-                parts.append(train_once(cdir / "dataset", cdir / "train", min(cc) if cc else None, ck, extra))
+                parts.append(train_once(cdir / "dataset", cdir / "train", cap, ck, extra))   # 상한은 사진 수와 무관(식) → 한 번에와 같음
                 done += ck
             final = train_dir / f"export_{steps}.ply"
             n = merge(parts, pl, final, log=self.log)
