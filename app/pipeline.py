@@ -786,6 +786,8 @@ class Job:
             n_train = 0
         caps = [c for c in (P.get("splats"), auto_splat_cap(train_mp, log=self.log, n_images=n_train)) if c]
         cap = min(caps) if caps else None
+        if os.environ.get("HD_STUDIO_SPLATS"):          # 시험용: 가우시안 상한을 직접(자동 상한보다 커도) — 멈추면 아래 다시 학습 규칙 그대로
+            cap = int(os.environ["HD_STUDIO_SPLATS"])
 
         def it_of(f):
             return int(re.findall(r"\d+", f.name)[-1])
