@@ -6,6 +6,11 @@ H-Spatial Studio 실행 파일 · 설치 파일 만들기
   python build.py --engines --installer
                                      → 윈도: dist/HSpatialStudio-Setup-<버전>.exe (Inno Setup)
                                        맥  : dist/HSpatialStudio-<버전>-macos-arm64.dmg
+  python build.py --engines --models --installer
+                                     → 위 + 자동 분류 모델(약 880 MB)도 넣음 — 인터넷 없이 설치·실행하는 설치 파일
+  python build.py --packages <폴더> [--target win-cuda|win-cpu|mac-arm64]
+                                     → 프로그램은 만들지 않고, 인터넷 없는 컴퓨터로 옮길 엔진 압축 파일(+ .sha256)·분류 모델을
+                                       폴더에 받음. 그 컴퓨터에서 '폴더에서 설치'(또는 연결 설정의 폴더)로 고르면 내려받지 않고 씀
   화면 언어(영어 · 한국어)는 프로그램 안에서 바꿈 — 설치 파일은 하나
 
 COLMAP 은 공식 GitHub Releases 에서 그대로, Brush 는 하랑드론 포크(harangdrone/H-Spatial-Brush) 릴리스에서 받아(sha256 확인)
@@ -154,12 +159,44 @@ def dmg(app: Path, dist: Path, ver: str):
     return out
 
 
+def fetch_packages(out: Path, target: str | None):
+    """폐쇄망용 파일 폴더 — 엔진 압축 파일과 .sha256(Brush), 분류 모델 파일. 이미 있는 파일은 크기·해시가 맞으면 건너뜀."""
+    import hashlib
+    import urllib.request
+    sys.path.insert(0, str(RECON))
+    import engines
+    import hd_segment
+    out.mkdir(parents=True, exist_ok=True)
+    for kind, a in engines.engine_assets(target).items():
+        if not a:
+            print(f"{kind}: 이 대상에는 받을 파일이 없음")
+            continue
+        dst = out / a["name"]
+        if not dst.is_file():
+            print("받는 중", a["url"])
+            engines._download(a["url"], dst, kind)
+        if a.get("sha256"):
+            want = urllib.request.urlopen(urllib.request.Request(a["sha256"], headers={"User-Agent": "HSpatialStudio"}), timeout=30).read().decode()
+            if hashlib.sha256(dst.read_bytes()).hexdigest().lower() != want.split()[0].lower():
+                dst.unlink()
+                raise SystemExit(f"{a['name']} sha256 불일치")
+            (out / (a["name"] + ".sha256")).write_text(want, encoding="utf-8")
+        print("ok", dst)
+    hd_segment.download_models(out)
+    print("완료:", out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--engines", action="store_true", help="COLMAP · Brush 를 넣음")
     ap.add_argument("--brush-src", action="store_true", help="(개발용) Brush 를 하랑드론 포크 소스에서 직접 빌드해 넣음(릴리스 대신, HD_BRUSH_REF)")
     ap.add_argument("--installer", action="store_true", help="설치 파일(윈도 .exe · 맥 .dmg)까지")
+    ap.add_argument("--models", action="store_true", help="자동 분류 모델(약 880 MB)도 engines/seg 에 넣음")
+    ap.add_argument("--packages", metavar="DIR", help="프로그램은 만들지 않고 폐쇄망용 엔진·모델 파일만 DIR 에 받음")
+    ap.add_argument("--target", choices=("win-cuda", "win-cpu", "mac-arm64"), help="--packages 대상(기본: 이 컴퓨터)")
     a = ap.parse_args()
+    if a.packages:
+        return fetch_packages(Path(a.packages), a.target)
     dist, build = ROOT / "dist", ROOT / "build"
     for d in (dist, build):
         shutil.rmtree(d, ignore_errors=True)
@@ -170,6 +207,10 @@ def main():
         bundle_engines(home)
     if a.brush_src:
         build_brush(home, ROOT / "build-cache")
+    if a.models:
+        sys.path.insert(0, str(RECON))
+        import hd_segment
+        hd_segment.download_models(home / "engines" / "seg")
     if a.installer:
         if IS_WIN:
             inno_setup(app, dist, ver, build)

@@ -94,7 +94,7 @@ body.dragging .cover{display:flex}
     <h2 data-en="First run: download the processing engines">처음 한 번: 처리 엔진 내려받기</h2>
     <div id="engText" class="hint" style="margin:0 0 10px;color:var(--t2)"></div>
     <div class="bar"><i id="engBar"></i></div>
-    <div class="row"><button class="accent" id="btnEng" data-en="Download engines">엔진 내려받기</button><span class="hint" id="engState" style="margin:0"></span></div>
+    <div class="row"><button class="accent" id="btnEng" data-en="Download engines">엔진 내려받기</button><button id="btnEngDir" data-en="Install from folder">폴더에서 설치</button><span class="hint" id="engState" style="margin:0"></span></div>
   </section>
   <section class="card">
     <h2 data-en="1. Photos · Videos">1. 사진 · 영상</h2>
@@ -141,6 +141,18 @@ body.dragging .cover{display:flex}
     <div class="hint" style="margin:0 0 8px;color:var(--t2)" id="gpuText"></div>
     <div id="gpuList"></div>
     <div class="hint" data-en="Saved in the same place as Windows ‘Settings › System › Display › Graphics’ (this user account only). Fully close and reopen the browser afterwards.">윈도 '설정 › 시스템 › 디스플레이 › 그래픽'의 앱별 설정과 같은 곳에 저장됩니다(이 사용자 계정만). 바꾼 뒤 브라우저를 완전히 닫았다가 다시 열어야 적용됩니다.</div>
+  </section>
+  <section class="card">
+    <details id="netBox"><summary class="hint" style="margin:0;cursor:pointer;color:var(--t2)" data-en="Connections (offline · local platform)">연결 설정 (오프라인 · 로컬 플랫폼)</summary>
+    <label class="chk"><input type="checkbox" id="netOffline" autocomplete="off"><span data-en="Offline — never connect out; engine and model files are read only from the folder below">오프라인 — 바깥으로 연결하지 않음(엔진·모델 파일은 아래 폴더에서만 읽음)</span></label>
+    <div class="hint" data-en="Folder with engine / model files (checked before downloading)">엔진·모델 파일 폴더 (내려받기 전에 먼저 찾음)</div>
+    <div class="row"><input type="text" id="netPkg" readonly placeholder="없음" data-en-ph="None"><button class="sm" id="btnNetPkg" data-en="Browse">선택</button></div>
+    <div class="hint" data-en="H-Space address (‘View in H-Space’)">H-Space 주소 ('H-Space 에서 보기')</div>
+    <div class="row"><input type="text" id="netSpace"></div>
+    <div class="hint" data-en="H-Spatial address">H-Spatial 주소</div>
+    <div class="row"><input type="text" id="netSpatial"></div>
+    <div class="row" style="margin-top:8px"><button class="sm" id="btnNetSave" data-en="Save">저장</button><button class="sm" id="btnNetReset" data-en="Default addresses">기본 주소로</button><span class="hint" id="netState" style="margin:0"></span></div>
+    </details>
   </section>
 </aside>
 <main class="pane" id="pane">
@@ -326,19 +338,42 @@ function showEngines(e) {
   const a = e.assets, list = [];
   if (!e.colmap && a.colmap) list.push(`COLMAP ${a.colmap.name} (${a.colmap.license}, ${e.nvidia ? T("NVIDIA GPU 버전", "NVIDIA GPU build") : T("CPU 버전", "CPU build")})`);
   if (!e.brush && a.brush) list.push(`Brush ${a.brush.name} (${a.brush.license})`);
-  $("engText").innerHTML = T("사진 위치 계산(COLMAP)과 3DGS 학습(Brush)은 각 공식 배포처(GitHub)에서 받아 이 프로그램 폴더의 engines 에 둡니다.", "Camera pose estimation (COLMAP) and 3DGS training (Brush) are downloaded from their official GitHub releases into the engines folder of this program.") + `<br>${list.join(" · ")}`;
+  $("engText").innerHTML = T("사진 위치 계산(COLMAP)과 3DGS 학습(Brush)은 각 공식 배포처(GitHub)에서 받아 이 프로그램 폴더의 engines 에 둡니다. 인터넷이 없으면 아래 파일을 폴더에 두고 '폴더에서 설치'를 누르세요.", "Camera pose estimation (COLMAP) and 3DGS training (Brush) are downloaded from their official GitHub releases into the engines folder of this program. Without internet, put the files below in a folder and choose ‘Install from folder’.") + `<br>${list.join(" · ")}`;
+  $("btnEng").style.display = e.net && e.net.offline ? "none" : "";
   const st = e.install;
   if (st.state === "running") {
     const pct = st.total ? st.done / st.total : 0;
     $("engBar").style.width = (pct * 100).toFixed(1) + "%";
     $("engState").textContent = `${st.kind === "colmap" ? "COLMAP" : "Brush"} ${T("받는 중", "downloading")} ${(st.done / 1e6).toFixed(0)} / ${(st.total / 1e6).toFixed(0)} MB`;
-    $("btnEng").disabled = true;
+    $("btnEng").disabled = $("btnEngDir").disabled = true;
   } else {
-    $("btnEng").disabled = false;
+    $("btnEng").disabled = $("btnEngDir").disabled = false;
     $("engState").innerHTML = st.state === "failed" ? `<span class="err">${T("실패: ", "Failed: ")}${st.error}</span>` : "";
   }
 }
 $("btnEng").onclick = () => api("/api/engines/install", {});
+$("btnEngDir").onclick = () => api("/api/engines/install", { folder: true }).then(loadNet);
+
+// ── 연결 설정 — 오프라인 · 받을 파일 폴더 · 웹 뷰어 주소(로컬 플랫폼으로 바꿀 수 있음) ──
+let net = { h_space_url: "https://harangdrone.com/h-space.html", h_spatial_url: "https://harangdrone.com/h-spatial.html", locked: [] };
+function showNet(n) {
+  if (!n) return; net = n;
+  $("netOffline").checked = !!n.offline; $("netPkg").value = n.packages || "";
+  $("netSpace").value = n.h_space_url; $("netSpatial").value = n.h_spatial_url;
+  const lock = { offline: "netOffline", packages: "btnNetPkg", h_space_url: "netSpace", h_spatial_url: "netSpatial" };
+  for (const [k, id] of Object.entries(lock)) $(id).disabled = (n.locked || []).includes(k);
+  $("netState").textContent = (n.locked || []).length ? T("일부는 환경 변수로 정해져 있습니다", "Some values are set by environment variables") : "";
+}
+async function loadNet() { showNet(await api("/api/net")); }
+$("netOffline").onchange = async () => showNet((await api("/api/net", { offline: $("netOffline").checked })).net);
+$("btnNetPkg").onclick = async () => showNet((await api("/api/net", { pick: "packages" })).net);
+$("btnNetSave").onclick = async () => {
+  const r = await api("/api/net", { h_space_url: $("netSpace").value.trim(), h_spatial_url: $("netSpatial").value.trim() });
+  showNet(r.net); toast(T("저장했습니다", "Saved"));
+};
+$("btnNetReset").onclick = async () => showNet((await api("/api/net", { h_space_url: "", h_spatial_url: "" })).net);
+function withQuery(base, q) { return base + (base.includes("?") ? "&" : "?") + q; }
+loadNet();
 $("btnStart").onclick = async () => {
   if (!inputs.length) { toast(T("사진·영상 폴더나 파일을 먼저 골라 주세요", "Choose a folder or files of photos / videos first")); return; }
   const preset = document.querySelector("input[name=preset]:checked").value;
@@ -351,9 +386,9 @@ $("btnCancel").onclick = () => api("/api/cancel", {});
 $("btnFolder").onclick = () => job && api("/api/reveal", { path: job.out });
 $("btnSpace").onclick = () => {
   const u = `${location.origin}${viewerSrc && !viewerSrc.startsWith("bytes:") ? viewerSrc : "/result/model.ply"}`;
-  openExternal(`https://harangdrone.com/h-space.html?model=${encodeURIComponent(u)}&title=${encodeURIComponent(job ? job.name : "3DGS")}`);
+  openExternal(withQuery(net.h_space_url, `model=${encodeURIComponent(u)}&title=${encodeURIComponent(job ? job.name : "3DGS")}`));
 };
-$("btnSpatial").onclick = () => { openExternal("https://harangdrone.com/h-spatial.html"); if (job && job.result && job.result.tiles) api("/api/reveal", { path: job.result.tiles }); };
+$("btnSpatial").onclick = () => { openExternal(net.h_spatial_url); if (job && job.result && job.result.tiles) api("/api/reveal", { path: job.result.tiles }); };
 
 async function poll() {
   try {

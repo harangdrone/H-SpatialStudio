@@ -129,19 +129,25 @@ COLMAP_TAG = "4.2.1"
 BRUSH_REPO, BRUSH_TAG = "harangdrone/H-Spatial-Brush", "hs-v1.0.0-dev.3"
 
 
-def engine_assets():
+TARGETS = ("win-cuda", "win-cpu", "mac-arm64")
+
+
+def engine_assets(target: str | None = None):
+    """이 컴퓨터(또는 target — 폐쇄망용 파일 폴더를 다른 컴퓨터에서 만들 때)에 맞는 엔진 파일 이름·주소."""
     import platform
-    mac = sys.platform == "darwin"
-    if IS_WIN:
-        c = "colmap-x64-windows-cuda.zip" if has_nvidia() else "colmap-x64-windows-nocuda.zip"
+    mac = sys.platform == "darwin" if not target else target.startswith("mac")
+    win = IS_WIN if not target else target.startswith("win")
+    if win:
+        cuda = has_nvidia() if not target else target == "win-cuda"
+        c = "colmap-x64-windows-cuda.zip" if cuda else "colmap-x64-windows-nocuda.zip"
         t = "x86_64-pc-windows-msvc"
-    elif mac and platform.machine() == "arm64":
+    elif mac and (target == "mac-arm64" or platform.machine() == "arm64"):
         c, t = "colmap-arm64-macos.zip", "aarch64-apple-darwin"
     elif mac:
         c, t = None, "x86_64-apple-darwin"
     else:
         c, t = None, "x86_64-unknown-linux-gnu"
-    b = f"hs-brush-cli-{t}." + ("zip" if IS_WIN else "tar.xz")
+    b = f"hs-brush-cli-{t}." + ("zip" if win else "tar.xz")
     base = f"https://github.com/{BRUSH_REPO}/releases/download/{BRUSH_TAG}/{b}"
     return {
         "colmap": dict(url=f"https://github.com/colmap/colmap/releases/download/{COLMAP_TAG}/{c}", name=c, license="BSD-3-Clause") if c else None,
@@ -196,31 +202,53 @@ def _extract(arc: Path, dest: Path):
 
 
 def install_engines():
-    """없는 엔진만 내려받아 engines/ 에 풂. 진행 상황은 INSTALL."""
+    """없는 엔진만 engines/ 에 풂. 받을 파일이 packages 폴더(netcfg)에 있으면 그것을 쓰고, 없으면 내려받음(오프라인이면 안 받음).
+    진행 상황은 INSTALL."""
     import hashlib
     import urllib.request
+    import netcfg
     INSTALL.update(state="running", error=None)
     try:
         eng = app_dir() / "engines"
         eng.mkdir(exist_ok=True)
-        for kind, finder in (("colmap", find_colmap), ("brush", find_brush)):
-            a = engine_assets()[kind]
-            if finder() or not a:
-                continue
+        todo = [(k, engine_assets()[k]) for k, finder in (("colmap", find_colmap), ("brush", find_brush)) if not finder() and engine_assets()[k]]
+        missing = [a["name"] for _, a in todo if not netcfg.find_package(a["name"])]
+        if missing and netcfg.offline():
+            raise RuntimeError(tr("오프라인 설정이라 내려받지 않습니다. 이 파일을 폴더에 두고 '폴더에서 설치'를 누르세요: ",
+                                  "Offline mode is on, so nothing is downloaded. Put these files in a folder and choose 'Install from folder': ")
+                               + ", ".join(missing))
+        for kind, a in todo:
+            local = netcfg.find_package(a["name"])
             arc = eng / a["name"]
-            _download(a["url"], arc, kind)
-            if a.get("sha256"):
-                want = urllib.request.urlopen(urllib.request.Request(a["sha256"], headers={"User-Agent": "HSpatialStudio"}), timeout=30).read().decode().split()[0]
+            want = None
+            if local:
+                INSTALL.update(kind=kind, done=0, total=local.stat().st_size)
+                shutil.copyfile(local, arc)
+                INSTALL["done"] = INSTALL["total"]
+                side = local.with_name(local.name + ".sha256")
+                if side.is_file():
+                    want = side.read_text(encoding="utf-8").split()[0]
+            else:
+                _download(a["url"], arc, kind)
+                if a.get("sha256"):
+                    want = urllib.request.urlopen(urllib.request.Request(a["sha256"], headers={"User-Agent": "HSpatialStudio"}), timeout=30).read().decode().split()[0]
+            if want:
                 got = hashlib.sha256(arc.read_bytes()).hexdigest()
                 if want.lower() != got.lower():
+                    arc.unlink()
                     raise RuntimeError(tr(f"{a['name']} 검증 실패 (sha256 불일치)", f"{a['name']} verification failed (sha256 mismatch)"))
             _extract(arc, eng / kind)
             arc.unlink()
         INSTALL.update(state="done", kind=None)
     except Exception as e:  # noqa: BLE001
-        INSTALL.update(state="failed", error=str(e))
+        msg = str(e)
+        if not netcfg.offline():
+            msg += tr(" — 인터넷이 없으면 받을 파일을 폴더에 두고 '폴더에서 설치'를 누르세요.",
+                      " — Without internet, put the files in a folder and choose 'Install from folder'.")
+        INSTALL.update(state="failed", error=msg)
 
 
 def describe():
+    import netcfg
     return {"colmap": find_colmap(), "brush": find_brush(), "platform": sys.platform, "nvidia": has_nvidia(),
-            "install": dict(INSTALL), "assets": engine_assets()}
+            "install": dict(INSTALL), "assets": engine_assets(), "net": netcfg.get()}

@@ -171,8 +171,10 @@ function fly(dt) {
 function toggleKeys() { const k = document.getElementById("keys"); k.classList.toggle("hide"); document.getElementById("bKeys").classList.toggle("on", !k.classList.contains("hide")); }
 document.getElementById("bKeys").onclick = toggleKeys;
 document.getElementById("bReset").onclick = resetView;
-document.getElementById("bWeb").onclick = () => {
-  const url = "https://harangdrone.com/h-space.html?model=" + encodeURIComponent(location.origin + src);
+document.getElementById("bWeb").onclick = async () => {
+  const net = await fetch("/api/net").then(r => r.json()).catch(() => null);      // 웹 뷰어 주소(로컬 플랫폼으로 바꿀 수 있음)
+  const base = (net && net.h_space_url) || "https://harangdrone.com/h-space.html";
+  const url = base + (base.includes("?") ? "&" : "?") + "model=" + encodeURIComponent(location.origin + src);
   if (window.parent && window.parent !== window) window.parent.postMessage({ type: "hd-open-web", url }, "*"); else window.open(url, "_blank");
 };
 if (!embed) canvas.focus();           // Studio 안에 들어갈 때는 왼쪽 입력 칸의 포커스를 빼앗지 않음

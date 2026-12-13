@@ -85,15 +85,34 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def download_models(mdir: Path, log=print, check=lambda: None, tries: int = 5):
-    """빠진 모델 파일만 내려받음. .part 로 받다 끊기면 이어 받고(Range), 크기·SHA-256 이 맞을 때만 이름을 바꿈."""
+def download_models(mdir: Path, log=print, check=lambda: None, tries: int = 5, find_local=lambda name: None, offline: bool = False):
+    """빠진 모델 파일만 채움. find_local(이름) 이 돌려준 파일이 있으면 복사(크기·SHA-256 확인), 없으면 내려받음 —
+    .part 로 받다 끊기면 이어 받고(Range), 크기·SHA-256 이 맞을 때만 이름을 바꿈. offline 이면 내려받지 않음."""
+    import shutil
     import urllib.error
     import urllib.request
     mdir.mkdir(parents=True, exist_ok=True)
+    need = [n for n, (_, _, size) in MODEL_FILES.items() if not ((mdir / n).is_file() and (mdir / n).stat().st_size == size)]
+    if offline:
+        missing = [n for n in need if not find_local(n)]
+        if missing:
+            raise RuntimeError("offline: classification model files not found in the packages folder: " + ", ".join(missing))
     for name, (url, sha, size) in MODEL_FILES.items():
         dst = mdir / name
-        if dst.is_file() and dst.stat().st_size == size:
+        if name not in need:
             continue
+        local = find_local(name)
+        if local and Path(local).stat().st_size == size:
+            log(f"copy {name} from {Path(local).parent}")
+            tmp = dst.with_suffix(dst.suffix + ".part")
+            shutil.copyfile(local, tmp)
+            if _sha256(tmp) == sha:
+                tmp.replace(dst)
+                continue
+            tmp.unlink()
+            log(f"{name} in the packages folder failed the checksum")
+            if offline:
+                raise RuntimeError(f"checksum mismatch: {local}")
         tmp = dst.with_suffix(dst.suffix + ".part")
         for attempt in range(tries):
             got = tmp.stat().st_size if tmp.exists() else 0

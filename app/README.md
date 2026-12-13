@@ -40,3 +40,13 @@ Create **3DGS from photos, videos and 360° photos/videos** on your own computer
 On Windows PCs with both integrated and discrete graphics, browsers may draw 3D on the integrated GPU, which makes H-Spatial and H-Space slow.
 Under "Use the discrete GPU for the web" at the bottom of the program, set your browser to **High performance**, then restart the browser.
 This is the same setting as Windows "Settings › System › Display › Graphics".
+
+## Offline use and local addresses
+
+The program connects out in two cases only: the first-run download of the engines (COLMAP, Brush) and the auto-classification models, and the "View in H-Space" / "H-Spatial" buttons, which open a web page in your browser. It sends no usage data and does not check for updates.
+
+- **Without internet**: copy the engine archives and model files into a folder and choose **Install from folder** (or pick the folder under **Connections**). Files are verified with their SHA-256 when a hash is available. To prepare that folder on a computer with internet: `python app/build.py --packages <folder> --target win-cuda` (or `win-cpu`, `mac-arm64`).
+- **Offline switch**: under **Connections**, turn on **Offline** so the program never downloads; it reads only from the folder.
+- **Installer with everything inside**: `python app/build.py --engines --models --installer`.
+- **Local platform**: under **Connections**, change the H-Space and H-Spatial addresses (for example, a platform running on your own network). The buttons then open those addresses.
+- Environment variables override the screen settings: `HD_OFFLINE=1`, `HD_PACKAGES=<folder>`, `HD_H_SPACE_URL=<url>`, `HD_H_SPATIAL_URL=<url>`.

@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import engines
+import netcfg
 
 
 SETTINGS = Path.home() / "HSpatialStudio" / "settings.json"
@@ -270,6 +271,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path == "/api/net":                       # 바깥 연결 설정(오프라인 · 받을 파일 폴더 · 웹 뷰어 주소)
+            return self._json(netcfg.get())
         if u.path == "/api/state":
             if not self._local_only():
                 return self._json({"error": "forbidden"}, 403)
@@ -379,10 +382,23 @@ class H(BaseHTTPRequestHandler):
             return self._json(dict(ok=ok, gpu=gpu.describe()))
         if u.path == "/api/open-url":
             url = b.get("url") or ""
-            if url.startswith(("https://harangdrone.com/", "https://www.harangdrone.com/")):
+            if netcfg.web_allowed(url):
                 webbrowser.open(url)
             return self._json({"ok": True})
+        if u.path == "/api/net":
+            ch = {k: v for k, v in b.items() if k in netcfg.DEFAULTS}
+            if b.get("pick") == "packages":
+                p = pick_folder(tr("엔진·모델 파일이 있는 폴더 선택", "Select the folder with the engine / model files"))
+                if not p:
+                    return self._json(dict(ok=False, net=netcfg.get()))
+                ch["packages"] = p
+            return self._json(dict(ok=True, net=netcfg.save(ch)))
         if u.path == "/api/engines/install":
+            if b.get("folder"):                     # 폴더에서 설치 — 고른 폴더를 받을 파일 폴더로 기억하고 설치
+                p = pick_folder(tr("엔진 파일(COLMAP · Brush 압축 파일)이 있는 폴더 선택", "Select the folder with the engine files (COLMAP · Brush archives)"))
+                if not p:
+                    return self._json({"ok": False})
+                netcfg.save({"packages": p})
             if engines.INSTALL["state"] != "running":
                 threading.Thread(target=engines.install_engines, daemon=True).start()
             return self._json({"ok": True})
@@ -432,7 +448,7 @@ def open_window(url: str) -> bool:
 
     class Api:
         def open_external(self, link):
-            if isinstance(link, str) and link.startswith(("https://harangdrone.com/", "https://www.harangdrone.com/")):
+            if netcfg.web_allowed(link):
                 webbrowser.open(link)
 
     win = webview.create_window(f"H-Spatial Studio {VERSION}", url, js_api=Api(), width=1440, height=900, min_size=(980, 640),

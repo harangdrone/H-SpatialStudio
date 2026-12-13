@@ -1024,8 +1024,10 @@ class Job:
 
     def _segment(self, sparse: Path, images: Path) -> str:
         """사진마다 2D 분류(검출기 + SAM 2.1, ONNX Runtime) → 가우시안마다 표 → 결과 폴더 segments.json · segments.bin · segments_conf.bin.
-        모델은 처음 한 번 내려받음(engines/seg). HD_SEG_MODELS 폴더가 있으면 그것을 씀."""
+        모델은 처음 한 번 채움(engines/seg) — packages 폴더(netcfg)에 있으면 복사, 없으면 내려받음(오프라인이면 안 받음).
+        HD_SEG_MODELS 폴더가 있으면 그것을 씀."""
         import os
+        import netcfg
         from hd_segment import download_models, models_ready, segment
         mdir = Path(os.environ.get("HD_SEG_MODELS") or (app_dir() / "engines" / "seg"))
         def frac(f):
@@ -1036,9 +1038,11 @@ class Job:
                 raise Cancelled()
 
         if not models_ready(mdir):
-            self.log(tr("   분류 모델을 내려받습니다 (처음 한 번, 약 880 MB — 끊기면 다음에 이어 받음)",
-                        "   Downloading the classification models (first time only, about 880 MB — resumes if interrupted)"))
-            download_models(mdir, log=lambda m: self.log("   " + m), check=check)
+            off = netcfg.offline()
+            self.log(tr("   분류 모델을 준비합니다 (처음 한 번, 약 880 MB — 폴더에 있으면 복사, 없으면 내려받고 끊기면 다음에 이어 받음)",
+                        "   Preparing the classification models (first time only, about 880 MB — copied from the packages folder if there, "
+                        "otherwise downloaded and resumed if interrupted)"))
+            download_models(mdir, log=lambda m: self.log("   " + m), check=check, find_local=netcfg.find_package, offline=off)
 
         # 시험용: HD_SEG_PROVIDER=cpu|dml|cuda(실행기 고르기), HD_SEG_HOLDOUT=8(정답 사진 규칙대로 투표에서 빼 둠 — 채점용)
         segment(self.out, sparse, images, mdir, log=lambda m: self.log("   " + m), frac=frac, check=check,
