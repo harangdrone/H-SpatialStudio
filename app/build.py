@@ -138,8 +138,11 @@ def build_brush(home: Path, work: Path):
 
 def inno_setup(app: Path, dist: Path, ver: str, build: Path):
     iss = HERE / "installer" / "HSpatialStudio.iss"
-    iscc = shutil.which("iscc") or next((p for p in (r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe", r"C:\Program Files\Inno Setup 6\ISCC.exe")
-                                         if Path(p).exists()), None)
+    # winget 의 사용자 설치는 %LOCALAPPDATA%\Programs\Inno Setup 6 (PATH 에 안 들어감)
+    places = [r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe", r"C:\Program Files\Inno Setup 6\ISCC.exe"]
+    if os.environ.get("LOCALAPPDATA"):
+        places.append(str(Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Inno Setup 6" / "ISCC.exe"))
+    iscc = shutil.which("iscc") or next((p for p in places if Path(p).exists()), None)
     if not iscc:
         raise SystemExit("Inno Setup(ISCC.exe)이 없습니다 — https://jrsoftware.org/isinfo.php")
     subprocess.check_call([iscc, f"/DAppVersion={ver}", f"/DSourceDir={app}", f"/DOutDir={dist}",

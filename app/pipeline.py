@@ -881,12 +881,16 @@ class Job:
             def exports():
                 return sorted(train_dir.glob("export_*.ply"), key=it_of)
 
-            def fail_splats():   # 마지막 HS_FAIL 줄의 splats=
+            def hs_val(kind, key):   # 이번 실행의 마지막 HS_<kind> 줄의 key= 값 (예: HS_FAIL iter=5600 splats=5620741)
                 for ln in reversed(self.last_hs):
-                    m = re.match(r"HS_FAIL \w+ .*?splats=(\d+)", ln)
-                    if m:
-                        return int(m.group(1))
+                    if ln.startswith("HS_" + kind):
+                        m = re.search(r"\b" + key + r"=(\d+)", ln)
+                        if m:
+                            return int(m.group(1))
                 return None
+
+            def fail_splats():
+                return hs_val("FAIL", "splats")
 
             resumed = restarted = False
             resume = None
@@ -923,7 +927,9 @@ class Job:
                 if err is None and last_it >= steps:
                     break
                 n_last = fail_splats() or (ply_count(cands[-1]) if cands else None)
-                self.log(tr(f"   학습이 {last_it:,}/{steps:,}회에서 멈췄습니다", f"   Training stopped at {last_it:,}/{steps:,} steps")
+                # 멈춘 회차: 엔진 HS_FAIL iter= (새 엔진) › 마지막 저장 PLY 회차 — 저장 PLY 는 3,000회마다라 실제보다 이를 수 있음
+                stop_it = hs_val("FAIL", "iter") or last_it
+                self.log(tr(f"   학습이 {stop_it:,}/{steps:,}회에서 멈췄습니다", f"   Training stopped at {stop_it:,}/{steps:,} steps")
                          + (f" ({err})" if err else "")
                          + (tr(f" — 그때 가우시안 {n_last:,}개", f" — {n_last:,} splats at that point") if n_last else ""))
                 gpu_stop = self.last_code == 3 or (self.last_code == 1 and self.last_gpu_lost)
@@ -932,13 +938,15 @@ class Job:
                     # → 한 번만, 마지막 체크포인트부터 상한을 멈춘 개수의 85% 로 이어서 (앞 학습을 버리지 않음). 또 멈추면 70% 로 처음부터
                     resumed, resume = True, str(ckpt)
                     cap = max(300_000, int(n_last * 0.85))
-                    self.log(tr(f"   마지막 체크포인트부터 가우시안 최대 {cap / 1e6:.2f}백만 개로 이어서 학습합니다",
-                                f"   Resuming from the last checkpoint with at most {cap / 1e6:.2f} million splats"))
+                    ck_it = hs_val("CKPT", "iter")
+                    at_ko, at_en = (f"({ck_it:,}회)", f"(step {ck_it:,}) ") if ck_it else ("", "")
+                    self.log(tr(f"   마지막 체크포인트{at_ko}부터 가우시안 최대 {cap / 1e6:.2f}백만 개로 이어서 학습합니다",
+                                f"   Resuming from the last checkpoint {at_en}with at most {cap / 1e6:.2f} million splats"))
                     continue
                 if restarted or not n_last or "max-splats" not in flags:
-                    raise RuntimeError(tr(f"3DGS 학습이 {last_it:,}/{steps:,}회에서 멈췄습니다. 그래픽 메모리가 부족했을 수 있습니다 — "
+                    raise RuntimeError(tr(f"3DGS 학습이 {stop_it:,}/{steps:,}회에서 멈췄습니다. 그래픽 메모리가 부족했을 수 있습니다 — "
                                           "'빠르게'·'보통'으로 다시 하거나 사진 수를 줄여 주세요 (중간 결과는 work/train 에 있음)",
-                                          f"3DGS training stopped at {last_it:,}/{steps:,} steps, probably out of GPU memory — "
+                                          f"3DGS training stopped at {stop_it:,}/{steps:,} steps, probably out of GPU memory — "
                                           "try again with Fast or Normal, or with fewer photos (partial result in work/train)"))
                 # 한 번 더: 멈춘 때 가우시안 수의 70% 를 상한으로 처음부터 다시 학습
                 restarted, resume = True, None
