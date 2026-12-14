@@ -31,6 +31,15 @@
 | 3DGS 학습 | Brush |
 | 방향·지도 위치 맞춤 | 바닥 수평, GPS 위치·실제 크기, 잡티 정리, 지도용 tiles |
 
+## 윈도에서 자동 분류 빠르게 (선택)
+
+NVIDIA CUDA · cuDNN 이 깔려 있지 않으면 자동 분류는 CPU 로 돕니다. NVIDIA 그래픽카드가 있으면 둘을 설치하세요. 그래픽카드로 돌아 약 2.5배 빨라집니다. 프로그램에는 들어 있지 않습니다.
+
+- CUDA Toolkit 12 — 12.8 이상 12.x(예: 12.9.2): https://developer.nvidia.com/cuda-12-9-2-download-archive (다른 버전: https://developer.nvidia.com/cuda-toolkit-archive). CUDA 13 은 쓰지 않습니다.
+- cuDNN 9 (CUDA 12, Windows): https://developer.nvidia.com/cudnn-downloads
+- 인터넷이 없을 때: 두 설치 파일을 다른 컴퓨터에서 받아 USB 로 가져가 설치합니다.
+- 처리 기록에 실제로 쓴 실행기가 나옵니다("running on CUDAExecutionProvider" 또는 "CPUExecutionProvider"). CPU 로 돌면 빨라지는 방법을 한 줄로 알려 줍니다.
+
 ## 처리가 중간에 멈출 때
 
 백신의 랜섬웨어 차단이 작업을 멈추거나 막으면 결과 폴더(결과와 `work` 폴더가 생기는 곳)를 예외로 넣고 다시 시작하세요.

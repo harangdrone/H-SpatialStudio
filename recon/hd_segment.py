@@ -148,12 +148,63 @@ def download_models(mdir: Path, log=print, check=lambda: None, tries: int = 5, f
             raise RuntimeError(f"could not download {name}")
 
 
+CUDA_HINT = ("NVIDIA CUDA 12 (12.8 or later 12.x) and cuDNN 9 are not installed or could not be loaded — classifying on the CPU. "
+             "Installing them makes auto classification about 2.5x faster.")
+
+
+def cuda_dirs() -> list[str]:
+    """윈도: 사용자가 깐 CUDA 12 · cuDNN 9 의 DLL 폴더(우리는 NVIDIA DLL 을 넣지 않음). 새 판이 앞."""
+    import glob
+    import os
+    import re
+    if os.name != "nt":
+        return []
+
+    def ver(p):
+        return [int(x) for x in re.findall(r"\d+", p)]
+    out = []
+    for k in sorted((k for k in os.environ if k.upper().startswith("CUDA_PATH_V12")), reverse=True):
+        out.append(os.path.join(os.environ[k], "bin"))
+    cp = os.environ.get("CUDA_PATH")
+    if cp and re.search(r"v12\.", cp):
+        out.append(os.path.join(cp, "bin"))
+    pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+    out += sorted(glob.glob(os.path.join(pf, "NVIDIA GPU Computing Toolkit", "CUDA", "v12.*", "bin")), key=ver, reverse=True)
+    out += sorted(glob.glob(os.path.join(pf, "NVIDIA", "CUDNN", "v9.*", "bin", "12.*")), key=ver, reverse=True)   # cuDNN 9 설치 파일 기본 위치
+    out += sorted(glob.glob(os.path.join(pf, "NVIDIA", "CUDNN", "v9.*", "bin")), key=ver, reverse=True)
+    seen, res = set(), []
+    for d in out:
+        if os.path.isdir(d) and d.lower() not in seen:
+            seen.add(d.lower()); res.append(d)
+    return res
+
+
+def _prepare_cuda(ort, log):
+    """CUDA·cuDNN DLL 을 찾게 함: 사용자가 깐 폴더를 PATH 앞·DLL 검색 폴더에 더하고, onnxruntime 의 preload_dlls 로 미리 불러 둠."""
+    import os
+    dirs = cuda_dirs()
+    if dirs:
+        os.environ["PATH"] = os.pathsep.join(dirs + [os.environ.get("PATH", "")])
+        for d in dirs:
+            try:
+                os.add_dll_directory(d)
+            except (OSError, AttributeError):
+                pass
+    if hasattr(ort, "preload_dlls"):
+        try:
+            ort.preload_dlls()
+        except Exception:  # noqa: BLE001
+            pass
+    return dirs
+
+
 class Labeller:
     """사진 → 2D 분류 마스크(uint8, 0 = 아무 것도 안 잡힘)."""
 
     def __init__(self, mdir: Path, threads: int = 0, provider: str = "auto", log=print):
         """provider: auto(설치된 onnxruntime 판에 있는 GPU 실행기 → CPU) | cpu | dml | cuda.
-        pip 의 onnxruntime(CPU 판)에는 GPU 실행기가 없음 — DirectML 은 onnxruntime-directml, CUDA 는 onnxruntime-gpu 판이 필요."""
+        pip 의 onnxruntime(CPU 판)에는 GPU 실행기가 없음 — CUDA 는 onnxruntime-gpu 판(윈도 배포판)이 필요하고, CUDA 12 · cuDNN 9 는
+        사용자 PC 에 깔린 것을 씀(NVIDIA DLL 은 넣지 않음). CUDA 를 못 쓰면 CPU 로 끝까지(멈추지 않음) — cpu_hint 로 안내."""
         import onnxruntime as ort
         so = ort.SessionOptions()
         if threads:
@@ -165,21 +216,32 @@ class Labeller:
         if "DmlExecutionProvider" in pv:                   # DirectML 은 메모리 패턴·병렬 실행을 못 씀(ONNX Runtime 문서)
             so.enable_mem_pattern = False
             so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        if "CUDAExecutionProvider" in pv and hasattr(ort, "preload_dlls"):
-            try:                                           # pip 의 nvidia-* 꾸러미로 깐 CUDA·cuDNN DLL 을 먼저 불러 둠(윈도)
-                ort.preload_dlls()
-            except Exception:  # noqa: BLE001
-                pass
+        if "CUDAExecutionProvider" in pv:
+            dirs = _prepare_cuda(ort, log)
+            log("CUDA/cuDNN folders: " + (", ".join(dirs) if dirs else "none found (using PATH)"))
         if provider in ("dml", "cuda") and len(pv) == 1:
             log(f"{provider} requested but this onnxruntime has only {', '.join(have)} — using CPU")
-        self.gd = ort.InferenceSession(str(mdir / "gd.onnx"), so, providers=pv)
-        self.enc = ort.InferenceSession(str(mdir / "vision_encoder.onnx"), so, providers=pv)
-        self.dec = ort.InferenceSession(str(mdir / "prompt_encoder_mask_decoder.onnx"), so, providers=pv)
+        try:
+            self._open(ort, mdir, so, pv)
+        except Exception as e:  # noqa: BLE001  — GPU 실행기를 못 열면 CPU 로 다시(멈추지 않게)
+            if pv == ["CPUExecutionProvider"]:
+                raise
+            log(f"{pv[0]} failed ({str(e).splitlines()[0][:200]}) — using CPU")
+            self._open(ort, mdir, so, ["CPUExecutionProvider"])
         self.SH, self.SW = self.gd.get_inputs()[0].shape[2:]
         self.used = self.gd.get_providers()[0]
+        # onnxruntime-gpu 판인데 CPU 로 돌면(CUDA·cuDNN 없음·못 불러옴) 안내 — 화면 로그에도 보임
+        self.cpu_hint = "CUDAExecutionProvider" in have and self.used == "CPUExecutionProvider" and provider != "cpu"
         log(f"onnxruntime {ort.__version__} ({', '.join(have)}) — running on {self.used}"
             + ("" if all(x.get_providers()[0] == self.used for x in (self.enc, self.dec)) else
                f" (segmenter: {self.enc.get_providers()[0]} / {self.dec.get_providers()[0]})"))
+        if self.cpu_hint:
+            log(CUDA_HINT)
+
+    def _open(self, ort, mdir, so, pv):
+        self.gd = ort.InferenceSession(str(mdir / "gd.onnx"), so, providers=pv)
+        self.enc = ort.InferenceSession(str(mdir / "vision_encoder.onnx"), so, providers=pv)
+        self.dec = ort.InferenceSession(str(mdir / "prompt_encoder_mask_decoder.onnx"), so, providers=pv)
 
     def detect(self, img):
         from PIL import Image
@@ -362,7 +424,16 @@ def segment(result: Path, sparse: Path, images: Path, mdir: Path, log=print, ski
         if masks_dir is not None:
             lab = np.asarray(Image.open(masks_dir / (Path(v["name"]).stem + ".png")))
         else:
-            lab = lab_of.label(images / v["name"])
+            try:
+                lab = lab_of.label(images / v["name"])
+            except Exception as e:  # noqa: BLE001  — GPU 에서 실행 중 오류(메모리 부족·DLL 판 안 맞음 등)면 CPU 로 바꿔 이어서
+                if lab_of.used == "CPUExecutionProvider" or type(e).__name__ == "Cancelled":
+                    raise
+                log(f"{lab_of.used} error on {v['name']} ({str(e).splitlines()[0][:200]}) — switching to CPU")
+                lab_of = Labeller(mdir, provider="cpu", log=log)
+                lab_of.cpu_hint = True
+                log(CUDA_HINT)
+                lab = lab_of.label(images / v["name"])
         t2 += time.time() - t; t = time.time()
         H, W = lab.shape
         lab = np.asarray(Image.fromarray(lab).resize((round(W * VOTE_SCALE), round(H * VOTE_SCALE)), Image.NEAREST))
@@ -380,7 +451,7 @@ def segment(result: Path, sparse: Path, images: Path, mdir: Path, log=print, ski
                 classes=[dict(id=0, name="미분류", nameEn="Unclassified", color=[60, 60, 60])] +
                         [dict(id=c[0], name=c[1], nameEn=c[2], color=list(c[3])) for c in CLASSES],
                 counts=counts, models=MODELS, views=len(views), heldOut=sorted(skip),
-                runtime=lab_of.used if lab_of else None, seconds=dict(labels=round(t2), vote=round(tv)),
+                runtime=lab_of.used if lab_of else None, cpuHint=bool(lab_of and lab_of.cpu_hint), seconds=dict(labels=round(t2), vote=round(tv)),
                 createdAt=time.strftime("%Y-%m-%dT%H:%M:%S"))
     (result / "segments.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     log(f"done in {time.time() - t0:.0f}s")

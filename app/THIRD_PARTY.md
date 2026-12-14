@@ -26,7 +26,7 @@ The H-Spatial Studio program itself is H-Spatial (Harang Drone) code.
 | SciPy | Mesh: connected pieces, hole filling | BSD-3-Clause |
 | scikit-image | Mesh: marching cubes | BSD-3-Clause |
 | fast-simplification | Mesh: reducing the face count | MIT |
-| ONNX Runtime | Auto classification: running the models | MIT |
+| ONNX Runtime (Windows: onnxruntime-gpu 1.26, CUDA 12 build) | Auto classification: running the models | MIT — notices in onnxruntime/ThirdPartyNotices.txt. NVIDIA CUDA and cuDNN are not included; if the user installs them, they are used under NVIDIA's own terms |
 | PyAV | Reading video frames | BSD-3-Clause — the bundled FFmpeg libraries are LGPL-3.0 (dynamically linked, unmodified, source: https://ffmpeg.org) |
 | pywebview | Program window | BSD-3-Clause (Windows: Microsoft Edge WebView2 · pythonnet MIT / macOS: pyobjc MIT) |
 | three.js 0.180 | Built-in viewer | MIT (ui/vendor/LICENSE-three.txt) |

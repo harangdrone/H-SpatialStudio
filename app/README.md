@@ -35,6 +35,15 @@ Create **3DGS from photos, videos and 360° photos/videos** on your own computer
 | 3DGS training | Brush |
 | Orientation & map position | Levelling, GPS position and real-world scale, cleanup, map tiles |
 
+## Faster auto classification on Windows (optional)
+
+Auto classification runs on the CPU unless NVIDIA CUDA and cuDNN are installed. With an NVIDIA graphics card, install both and it runs on the GPU, about 2.5 times faster. The program does not include them.
+
+- CUDA Toolkit 12, version 12.8 or a later 12.x (for example 12.9.2): https://developer.nvidia.com/cuda-12-9-2-download-archive (other versions: https://developer.nvidia.com/cuda-toolkit-archive). CUDA 13 is not used.
+- cuDNN 9 for CUDA 12, Windows: https://developer.nvidia.com/cudnn-downloads
+- Without internet: download both installers on another computer and bring them on a USB drive.
+- The processing log shows what was used ("running on CUDAExecutionProvider" or "CPUExecutionProvider"). If it runs on the CPU, a line explains how to make it faster.
+
 ## If processing stops partway
 
 If antivirus ransomware protection pauses or blocks processing, add the output folder (where the result and its `work` folder are written) to its exclusions, then start again.

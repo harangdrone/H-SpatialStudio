@@ -26,7 +26,7 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드입니다.
 | SciPy | 메시: 연결 조각·구멍 메우기 | BSD-3-Clause |
 | scikit-image | 메시: 마칭 큐브 | BSD-3-Clause |
 | fast-simplification | 메시: 면 수 줄이기 | MIT |
-| ONNX Runtime | 자동 분류: 모델 실행 | MIT |
+| ONNX Runtime (윈도: onnxruntime-gpu 1.26, CUDA 12 판) | 자동 분류: 모델 실행 | MIT — 고지는 onnxruntime/ThirdPartyNotices.txt. NVIDIA CUDA · cuDNN 은 넣지 않음, 사용자가 깔면 NVIDIA 약관에 따라 씀 |
 | PyAV | 영상 프레임 읽기 | BSD-3-Clause — 포함된 FFmpeg 라이브러리는 LGPL-3.0(동적 연결, 수정 없음, 소스: https://ffmpeg.org) |
 | pywebview | 프로그램 창 | BSD-3-Clause (윈도: Microsoft Edge WebView2 · pythonnet MIT / 맥: pyobjc MIT) |
 | three.js 0.180 | 내장 뷰어 | MIT (ui/vendor/LICENSE-three.txt) |

@@ -5,4 +5,6 @@ pywebview>=5.3
 scipy>=1.11
 scikit-image>=0.22
 fast-simplification>=0.1.7
-onnxruntime>=1.20
+onnxruntime>=1.20; sys_platform != "win32"
+# 윈도: CUDA 12 판(MIT). NVIDIA CUDA 12.8+ · cuDNN 9 는 사용자 PC 에 깔린 것을 씀(넣지 않음) — 없으면 CPU 로
+onnxruntime-gpu==1.26.0; sys_platform == "win32"

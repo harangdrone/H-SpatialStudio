@@ -1030,7 +1030,7 @@ class Job:
         HD_SEG_MODELS 폴더가 있으면 그것을 씀."""
         import os
         import netcfg
-        from hd_segment import download_models, models_ready, segment
+        from hd_segment import CUDA_HINT, download_models, models_ready, segment
         mdir = Path(os.environ.get("HD_SEG_MODELS") or (app_dir() / "engines" / "seg"))
         def frac(f):
             self.step_frac = f
@@ -1047,7 +1047,13 @@ class Job:
             download_models(mdir, log=lambda m: self.log("   " + m), check=check, find_local=netcfg.find_package, offline=off)
 
         # 시험용: HD_SEG_PROVIDER=cpu|dml|cuda(실행기 고르기), HD_SEG_HOLDOUT=8(정답 사진 규칙대로 투표에서 빼 둠 — 채점용)
-        segment(self.out, sparse, images, mdir, log=lambda m: self.log("   " + m), frac=frac, check=check,
+        def slog(m):   # CPU 로 돌 때 안내는 화면 언어로
+            if m == CUDA_HINT:
+                m = tr("NVIDIA 그래픽카드면 CUDA 12(12.8 이상 12.x)·cuDNN 9 를 설치하면 자동 분류가 약 2.5배 빨라집니다 — 지금은 CPU 로 분류합니다",
+                       "With an NVIDIA graphics card, installing CUDA 12 (12.8 or later 12.x) and cuDNN 9 makes auto classification about 2.5x faster — classifying on the CPU now")
+            self.log("   " + m)
+
+        segment(self.out, sparse, images, mdir, log=slog, frac=frac, check=check,
                 holdout=int(os.environ.get("HD_SEG_HOLDOUT") or 0), provider=os.environ.get("HD_SEG_PROVIDER") or "auto")
         return str(self.out / "segments.json")
 
