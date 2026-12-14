@@ -36,25 +36,25 @@ import media  # noqa: E402
 from media import IMG_EXT, VID_EXT  # noqa: E402,F401  (studio.py 에서 씀)
 
 EXPOSURE_SPREAD_ON = 1.0      # 스톱 — 이보다 노출이 퍼진 사진 묶음이면 사진별 밝기 보정 (HGC 드론 0.6스톱: 효과 없음)
-def engine_splat_cap(long_px: float, penalty: bool = False, log=None) -> int | None:
-    """처음 상한 식(엔진 문서 4-2): (0.8 × 그래픽 메모리 GB − 1.0)e9 ÷ (2,700 B × 벌점 계수 0.7|1), 최소 30만.
-    사진 수는 넣지 않음 — 사진은 그래픽 메모리가 아니라 RAM 에 있음(2,030장·3,206장이 같은 개수에서 같은 메모리).
-    학습 사진 크기(긴 변)도 지금은 넣지 않음 — (긴 변/1600)^1.5 항은 360 자료 한 건으로 어림한 것이라 일반 사진 원본에서
-    상한을 너무 낮게 잡았음(윈도 12 GB: 교량 5,280 px 식 0.53백만 → 실제 4.36백만 8.5 GB 끝까지, 12 MP 식 0.81백만 → 실제 1.7백만 약 4.2 GB).
-    엔진 세션의 새 식이 올 때까지 임시. long_px 는 기록에만 씀. 윈도 RTX 4080 12 GB 1600 px 에서 멈춘 최저 369만 → 식 319만. 메모리를 모르면 None."""
+def engine_splat_cap(long_px: float, penalty: bool = False, log=None, pano: bool = False) -> int | None:
+    """상한 식(엔진 문서 4-3): (0.8 × 그래픽 메모리 GB − 1.0)e9 ÷ (2,700 B × 계수), 최소 30만. 맥은 그래픽 메모리 = RAM × 0.67.
+    계수는 360 입력 + 벌점일 때만 0.7(벌점이 360 에서는 200만~250만에서 스스로 멈춤), 그 밖은 1 — 일반 사진은 벌점이 있어도
+    늘어나는 속도가 거의 같아(맥 392장 벌점 5,400회 470만) 상한을 올리면 안 됨.
+    사진 수·학습 사진 크기는 넣지 않음 — 멈추는 개수는 장면·학습 단계가 정함(사진이 가장 큰 교량이 가장 많이 감). long_px 는 기록에만.
+    식은 '대부분 장면' 어림이고 나머지는 실행 중 장치(새 엔진 --gpu-mem-budget·체크포인트·이어서 학습)로 지킴. 메모리를 모르면 None."""
     gb = gpu_total_gb()
     if not gb:
         return None
-    per = 2700.0 * (0.7 if penalty else 1.0)            # 해상도 항은 임시로 뺌(위 설명)
-    cap = int(max((0.8 * gb - 1.0) * 1e9 / per, 300_000))
+    k = 0.7 if (penalty and pano) else 1.0
+    cap = int(max((0.8 * gb - 1.0) * 1e9 / (2700.0 * k), 300_000))
     if log:
-        log(tr(f"   그래픽 메모리 {gb:.1f} GB · 학습 사진 긴 변 {long_px:.0f} px" + (" · 벌점" if penalty else "") + f" → 가우시안 최대 {cap / 1e6:.2f}백만 개",
-               f"   GPU memory {gb:.1f} GB · training long side {long_px:.0f} px" + (" · penalty" if penalty else "") + f" → at most {cap / 1e6:.2f} million splats"))
+        log(tr(f"   그래픽 메모리 {gb:.1f} GB · 학습 사진 긴 변 {long_px:.0f} px" + (" · 360 + 벌점" if k < 1 else " · 벌점" if penalty else "") + f" → 가우시안 최대 {cap / 1e6:.2f}백만 개",
+               f"   GPU memory {gb:.1f} GB · training long side {long_px:.0f} px" + (" · 360 + penalty" if k < 1 else " · penalty" if penalty else "") + f" → at most {cap / 1e6:.2f} million splats"))
     return cap
 
 
 def penalty_on(args) -> bool:
-    """--opacity-reg/--scale-reg 를 0 보다 크게 주면 벌점 학습(상한 식 계수 0.7)."""
+    """--opacity-reg/--scale-reg 를 0 보다 크게 주면 벌점 학습(360 입력이면 상한 식 계수 0.7)."""
     args = list(args)
     for i, a in enumerate(args):
         k, _, v = a.partition("=")
@@ -70,6 +70,9 @@ def penalty_on(args) -> bool:
 
 NEW_ENGINE_FLAGS = ("checkpoint-every", "resume", "gpu-mem-budget")   # 하랑드론 엔진 hs-main 7c04804f 부터. 옛 엔진(dev.3·공식 Brush)엔 없음
 CHECKPOINT_EVERY = 2000
+# 코드 1 로 끝났어도 이 줄이 있으면 그래픽 장치가 멈춘 것(메모리 부족이 이 자리에서 드러나거나 GPU 시간 초과 — macOS 감시·윈도 TDR)
+# → 가우시안을 줄여 이어서 하면 풀림(엔진 문서 4-3)
+GPU_LOST = re.compile(r"Failed to read counts|device lost|DeviceLost|Impacting Interactivity", re.I)
 
 
 # 촬영 자리가 SPLIT_ABOVE 를 넘을 때만 칸으로 나눠 학습(칸마다 약 IMAGES_PER_CELL 자리). 예전 기준(450 자리 넘으면 300 자리마다 한 칸)은
@@ -236,7 +239,7 @@ class Job:
         self.done_steps: list[str] = []
         self.timing: dict[str, float] = {}
         self.hs_lines: list[str] = []   # 엔진 HS_FAIL·HS_MEM·HS_CKPT·HS_RESUME 줄 (timing.json engine)
-        self.last_code, self.last_hs = None, []
+        self.last_code, self.last_hs, self.last_gpu_lost = None, [], False
         self.state = "ready"        # ready · running · done · failed · cancelled
         self.error = None
         self.result = None
@@ -289,11 +292,13 @@ class Job:
         self._proc = subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=cwd,
                                       text=True, encoding="utf-8", errors="replace", creationflags=flags)
         tail = []
-        self.last_code, self.last_hs = None, []
+        self.last_code, self.last_hs, self.last_gpu_lost = None, [], False
         for line in self._proc.stdout:
             line = line.rstrip()
             if not line:
                 continue
+            if GPU_LOST.search(line):        # 그래픽 장치 멈춤(GPU 시간 초과·장치 잃음) — 코드 1 이어서 학습 판단(train_once)
+                self.last_gpu_lost = True
             m = re.search(r"\bHS_(FAIL|MEM|CKPT|RESUME)\b.*", line)   # 하랑드론 엔진 알림 줄(로그 머리말 뒤에도) → 기록·요약(timing.json engine)
             if m:
                 hs = m.group(0)[:300]
@@ -833,7 +838,7 @@ class Job:
         penalty = penalty_on(extra_brush_args())
 
         def splat_cap(log=None):
-            c = [x for x in (P.get("splats"), engine_splat_cap(train_long, penalty, log=log)) if x]
+            c = [x for x in (P.get("splats"), engine_splat_cap(train_long, penalty, log=log, pano=bool(prep.get("pano") or prep.get("fish")))) if x]
             return min(c) if c else None
         cap = splat_cap(self.log)
         if splats_override():                           # 시험용: 가우시안 상한을 직접(식보다 커도) — 멈추면 아래 다시 학습 규칙 그대로
@@ -847,7 +852,8 @@ class Job:
 
         def train_once(ds, train_dir, cap, steps=steps, extra=()):
             """학습 한 번 → 마지막 저장 PLY. extra = Brush 에 더 넘길 옵션.
-            멈추면: 새 엔진이고 메모리 부족(코드 3)·체크포인트가 있으면 멈춘 개수의 85% 로 이어서 학습, 그래도 안 되면(또는 옛 엔진)
+            멈추면: 새 엔진이고 메모리 부족(코드 3) 또는 그래픽 장치 멈춤(코드 1 + GPU_LOST 줄)·체크포인트가 있으면 한 번만 멈춘 개수의
+            85% 로 이어서 학습, 그래도 안 되면(또는 옛 엔진)
             멈춘 개수의 70% 로 처음부터 한 번 더."""
             every = max(steps // 10, 500)
             ckpt = Path(train_dir) / "checkpoint" / "train.hsck"
@@ -900,8 +906,10 @@ class Job:
                 self.log(tr(f"   학습이 {last_it:,}/{steps:,}회에서 멈췄습니다", f"   Training stopped at {last_it:,}/{steps:,} steps")
                          + (f" ({err})" if err else "")
                          + (tr(f" — 그때 가우시안 {n_last:,}개", f" — {n_last:,} splats at that point") if n_last else ""))
-                if newer and not resumed and not restarted and self.last_code == 3 and ckpt.exists() and n_last:
-                    # 메모리 부족 → 마지막 체크포인트부터 상한을 멈춘 개수의 85% 로 이어서 (앞 학습을 버리지 않음)
+                gpu_stop = self.last_code == 3 or (self.last_code == 1 and self.last_gpu_lost)
+                if newer and not resumed and not restarted and gpu_stop and ckpt.exists() and n_last:
+                    # 메모리 부족(코드 3) 또는 그래픽 장치 멈춤(코드 1 + Failed to read counts·device lost·Impacting Interactivity)
+                    # → 한 번만, 마지막 체크포인트부터 상한을 멈춘 개수의 85% 로 이어서 (앞 학습을 버리지 않음). 또 멈추면 70% 로 처음부터
                     resumed, resume = True, str(ckpt)
                     cap = max(300_000, int(n_last * 0.85))
                     self.log(tr(f"   마지막 체크포인트부터 가우시안 최대 {cap / 1e6:.2f}백만 개로 이어서 학습합니다",
