@@ -68,6 +68,22 @@ def penalty_on(args) -> bool:
     return False
 
 
+PENALTY_ARGS = ("--opacity-reg", "0.01", "--scale-reg", "0.01")
+
+
+def default_penalty_args(pano: bool, flags, extra=()) -> list[str]:
+    """벌점 기본값(대표 결정 2026-12-14): 360 입력(펼친 360 사진·영상, 원본 어안)일 때만 켬, 일반 사진은 끔 — 일반 사진은 다음 윈도
+    짝 시험 결과를 보고 정함. 엔진 기본값은 0 그대로이고 Studio 가 넘김. HD_STUDIO_PENALTY=1|0(시험용)이면 입력과 상관없이 켬·끔,
+    HD_STUDIO_BRUSH_ARGS 에 --opacity-reg/--scale-reg 가 이미 있으면 그것을 씀. 이 옵션이 없는 옛 엔진이면 안 넣음."""
+    import os
+    if any(a.partition("=")[0] in ("--opacity-reg", "--scale-reg") for a in extra):
+        return []
+    want = {"1": True, "0": False}.get(os.environ.get("HD_STUDIO_PENALTY", "").strip(), pano)
+    if not want or not {"opacity-reg", "scale-reg"} <= set(flags):
+        return []
+    return list(PENALTY_ARGS)
+
+
 NEW_ENGINE_FLAGS = ("checkpoint-every", "resume", "gpu-mem-budget")   # 하랑드론 엔진 hs-main 7c04804f 부터. 옛 엔진(dev.3·공식 Brush)엔 없음
 CHECKPOINT_EVERY = 2000
 # 코드 1 로 끝났어도 이 줄이 있으면 그래픽 장치가 멈춘 것(메모리 부족이 이 자리에서 드러나거나 GPU 시간 초과 — macOS 감시·윈도 TDR)
@@ -835,10 +851,14 @@ class Job:
             train_long = 5472.0
         newer = all(f in flags for f in NEW_ENGINE_FLAGS)   # 새 엔진만: 메모리 지키기·체크포인트·이어서 학습
         vram = gpu_total_gb()
-        penalty = penalty_on(extra_brush_args())
+        is360 = bool(prep.get("pano") or prep.get("fish"))
+        pen_args = default_penalty_args(is360, flags, extra_brush_args())   # 벌점 기본값: 360 만 켬
+        penalty = penalty_on([*pen_args, *extra_brush_args()])
+        if pen_args:
+            self.log(tr("   360 입력: 가우시안 벌점(불투명도·크기 0.01)을 켭니다", "   360 input: splat penalty (opacity and scale 0.01) on"))
 
         def splat_cap(log=None):
-            c = [x for x in (P.get("splats"), engine_splat_cap(train_long, penalty, log=log, pano=bool(prep.get("pano") or prep.get("fish")))) if x]
+            c = [x for x in (P.get("splats"), engine_splat_cap(train_long, penalty, log=log, pano=is360)) if x]
             return min(c) if c else None
         cap = splat_cap(self.log)
         if splats_override():                           # 시험용: 가우시안 상한을 직접(식보다 커도) — 멈추면 아래 다시 학습 규칙 그대로
@@ -874,7 +894,7 @@ class Job:
                 cmd = [brush, ds, "--total-train-iters" if "total-train-iters" in flags else "--total-steps", str(steps),
                        "--sh-degree", str(P["sh"]), "--max-resolution", str(long_side),
                        "--export-every", str(every), *eval_args(steps), "--export-path", train_dir,
-                       "--export-name", "export_{iter}.ply", *extra, *extra_brush_args()]
+                       "--export-name", "export_{iter}.ply", *extra, *pen_args, *extra_brush_args()]
                 if cap and "max-splats" in flags:                  # 가우시안 수 상한(그래픽 메모리·속도·파일 크기)
                     cmd += ["--max-splats", str(cap)]
                 if prep.get("exposure") and "exposure-compensation" in flags:   # 하랑드론 빌드: 사진마다 다른 밝기·색 보정
