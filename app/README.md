@@ -35,6 +35,10 @@ Create **3DGS from photos, videos and 360° photos/videos** on your own computer
 | 3DGS training | Brush |
 | Orientation & map position | Levelling, GPS position and real-world scale, cleanup, map tiles |
 
+## If processing stops partway
+
+If antivirus ransomware protection pauses or blocks processing, add the output folder (where the result and its `work` folder are written) to its exclusions, then start again.
+
 ## Using the discrete GPU for the web
 
 On Windows PCs with both integrated and discrete graphics, browsers may draw 3D on the integrated GPU, which makes H-Spatial and H-Space slow.

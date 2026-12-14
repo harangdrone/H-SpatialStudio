@@ -16,6 +16,7 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Your f
 - The programs are not code-signed yet, so a warning appears on first launch.
   - Windows: "More info → Run anyway" (it cannot run while Windows 11 Smart App Control is on).
   - macOS 15 or later: open the app once, then **System Settings › Privacy & Security › "Open Anyway"**.
+  - If antivirus ransomware protection pauses or blocks processing, add the output folder to its exclusions.
   - See the [release notes](https://github.com/harangdrone/H-SpatialStudio/releases) for details.
 
 ## How to use
