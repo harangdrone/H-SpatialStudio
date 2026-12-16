@@ -161,23 +161,36 @@ def _ver(p):
     return [int(x) for x in re.findall(r"\d+", p)]
 
 
-def cuda_dirs() -> list[str]:
+CUDA_MAJOR = 12   # 우리 onnxruntime-gpu(1.26) 는 CUDA 12 판 — 1.27 부터 CUDA 13 이 기본이 되면 CUDA_DLLS 와 함께 바꿈
+
+
+def _cuda_tag(d):
+    """폴더 이름에 붙은 CUDA 주 버전(CUDA\\v12.9 · CUDNN\\v9.29\\bin\\13.5\\x64 → 12 · 13), 없으면 None."""
+    import re
+    m = re.search(r"CUDA[\\/]v(\d+)\.\d+", d, re.I) or re.search(r"CUDNN[\\/]v\d+[^\\/]*[\\/]bin[\\/](\d+)\.\d+", d, re.I)
+    return int(m.group(1)) if m else None
+
+
+def cuda_dirs(others=None) -> list[str]:
     """윈도: 사용자가 깐 CUDA 12 · cuDNN 9 의 DLL 이 실제로 든 폴더(우리는 NVIDIA DLL 을 넣지 않음). 새 판이 앞.
     cuDNN 9 설치 파일은 판마다 DLL 자리가 다름(bin · bin\\12.x · bin\\12.x\\x64 등) — 정해 둔 모양 대신 CUDNN 폴더 아래에서
-    cudnn64_9.dll 을 직접 찾음(12-16 윈도 시험: bin\\12.9 폴더는 있었지만 DLL 이 없어 CPU 로 떨어짐)."""
+    cudnn64_9.dll 을 직접 찾음(12-16 윈도 시험: bin\\12.9 폴더는 있었지만 DLL 이 없어 CPU 로 떨어짐).
+    CUDA 12 용 폴더만 고름 — cuDNN 9 는 CUDA 12 용·13 용 폴더에 이름이 같은 DLL(cudnn_ops64_9 등)을 두므로 둘 다 등록하면
+    일부를 13 용에서 불러와 cublasLt64_13.dll 을 찾다 앱이 죽음(12-17 윈도 시험). 버전 표시 없는 옛 모양(bin)은 12 용이 없을 때만.
+    others 에 리스트를 주면 다른 CUDA 판용 cuDNN 폴더를 담음(안내용)."""
     import glob
     import os
-    import re
     if os.name != "nt":
         return []
+    want = CUDA_MAJOR
     cand = []
-    for k in sorted((k for k in os.environ if k.upper().startswith("CUDA_PATH_V12")), reverse=True):
+    for k in sorted((k for k in os.environ if k.upper().startswith(f"CUDA_PATH_V{want}")), reverse=True):
         cand.append(os.path.join(os.environ[k], "bin"))
     cp = os.environ.get("CUDA_PATH")
-    if cp and re.search(r"v12\.", cp):
+    if cp and _cuda_tag(cp) == want:
         cand.append(os.path.join(cp, "bin"))
     pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-    cand += sorted(glob.glob(os.path.join(pf, "NVIDIA GPU Computing Toolkit", "CUDA", "v12.*", "bin")), key=_ver, reverse=True)
+    cand += sorted(glob.glob(os.path.join(pf, "NVIDIA GPU Computing Toolkit", "CUDA", f"v{want}.*", "bin")), key=_ver, reverse=True)
     for d in cand[:]:                                  # CUDA 12.x 의 bin\x64 (새 판 모양) 도
         cand.append(os.path.join(d, "x64"))
     cudnn = []
@@ -187,10 +200,11 @@ def cuda_dirs() -> list[str]:
                 dn[:] = []
             if any(f.lower() == "cudnn64_9.dll" for f in fn):
                 cudnn.append(dp)
-    # CUDA 12 용(…\12.x…)을 먼저, 13 용은 뒤로(우리 onnxruntime-gpu 는 CUDA 12 판)
-    cudnn.sort(key=lambda d: (0 if re.search(r"[\\/]12\.\d+", d) else 1 if not re.search(r"[\\/]1[3-9]\.\d+", d) else 2,
-                              [-x for x in _ver(d)]))
-    cand += cudnn
+    mine = [d for d in cudnn if _cuda_tag(d) == want]
+    plain = [d for d in cudnn if _cuda_tag(d) is None]
+    if others is not None:
+        others += [d for d in cudnn if _cuda_tag(d) not in (None, want)]
+    cand += sorted(mine, key=_ver, reverse=True) or plain
     seen, res = set(), []
     for d in cand:
         if os.path.isdir(d) and d.lower() not in seen and any(
@@ -215,9 +229,12 @@ def _prepare_cuda(ort, log):
     """CUDA·cuDNN DLL 을 찾게 함: 실제 DLL 이 든 폴더를 PATH 앞·DLL 검색 폴더에 더하고, 찾은 DLL 을 전체 경로로 미리 불러 둠
     (onnxruntime_providers_cuda.dll 의 의존 DLL 은 PATH 로 찾음 — 미리 불러 두면 이름만으로 잡힘). 없는 DLL 은 로그로 알림."""
     import os
-    dirs = cuda_dirs()
-    if dirs:
-        os.environ["PATH"] = os.pathsep.join(dirs + [os.environ.get("PATH", "")])
+    others = []
+    dirs = cuda_dirs(others)
+    # 다른 CUDA 판(13 등)의 CUDA·cuDNN 폴더는 이 프로그램의 PATH 에서 뺌(같은 이름 cuDNN DLL 이 섞이지 않게)
+    keep = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p and _cuda_tag(p) in (None, CUDA_MAJOR)]
+    if dirs or len(keep) != len([p for p in os.environ.get("PATH", "").split(os.pathsep) if p]):
+        os.environ["PATH"] = os.pathsep.join(dirs + keep)
         for d in dirs:
             try:
                 os.add_dll_directory(d)
@@ -239,8 +256,11 @@ def _prepare_cuda(ort, log):
             pass
     missing = [f for f, v in found.items() if not v]
     if missing:
-        log("CUDA DLL not found: " + ", ".join(missing)
-            + (" — cuDNN 9 for CUDA 12 is not installed (or its bin folder is elsewhere)" if "cudnn64_9.dll" in missing else ""))
+        hint = ""
+        if "cudnn64_9.dll" in missing:
+            hint = (" — cuDNN 9 is installed only for another CUDA version (" + ", ".join(others[:2]) + "); install cuDNN 9 for CUDA 12"
+                    if others else " — cuDNN 9 for CUDA 12 is not installed (or its bin folder is elsewhere)")
+        log("CUDA DLL not found: " + ", ".join(missing) + hint)
     return dirs, missing
 
 

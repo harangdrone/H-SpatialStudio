@@ -57,6 +57,12 @@ def make_icons(build: Path):
     return ico, icns
 
 
+# 빌드에 넣지 않을 NVIDIA 런타임 DLL(onnxruntime 의 onnxruntime_providers_*.dll 은 우리 것이라 남김)
+NVIDIA_DLL = re.compile(r"^(cudart|cublas|cublasLt|cufft|curand|cusparse|cusolver|cusolverMg|nvrtc|nvrtc-builtins|nvJitLink|cupti|"
+                        r"cudnn[a-z_]*|nppc|nppi[a-z]*|npps|nvblas)64_\d+(_\d+)?\.dll$|^(nvinfer[a-z_]*|nvonnxparser)_\d+\.dll$", re.I)
+NVIDIA_DIR = re.compile(r"NVIDIA GPU Computing Toolkit|[\\/]NVIDIA[\\/]CUDNN|[\\/]TensorRT", re.I)
+
+
 def pyinstaller(dist: Path, build: Path):
     ico, icns = make_icons(build)
     sep = os.pathsep
@@ -73,8 +79,18 @@ def pyinstaller(dist: Path, build: Path):
     if IS_MAC:
         cmd += ["--osx-bundle-identifier", "com.hspatial.studio"]
     print(" ".join(cmd))
-    subprocess.check_call(cmd)
+    # NVIDIA DLL 은 넣지 않음(사용자 PC 에 깐 CUDA 12 · cuDNN 9 를 씀) — 빌드 PC 에 CUDA 가 깔려 있으면 PyInstaller 가
+    # onnxruntime_providers_cuda.dll 의 의존 DLL 을 PATH 에서 집어 옴(12-17 윈도 시험: 앱 600 → 1,610 MB). PATH 에서 빼고, 남으면 지움.
+    env = dict(os.environ)
+    if IS_WIN:
+        env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep) if p and not NVIDIA_DIR.search(p))
+    subprocess.check_call(cmd, env=env)
     app = dist / (NAME + ".app") if IS_MAC else dist / NAME
+    if IS_WIN:
+        gone = [f for f in app.rglob("*.dll") if NVIDIA_DLL.match(f.name)]
+        for f in gone:
+            f.unlink()
+        print("NVIDIA DLL 뺌:", ", ".join(sorted(f.name for f in gone)) or "없음")
     # 엔진·문서가 놓일 곳: 윈도 = 실행 파일 옆, 맥 = .app/Contents/MacOS (실행 파일 옆)
     home = app / "Contents" / "MacOS" if IS_MAC else app
     (home / "engines").mkdir(exist_ok=True)
