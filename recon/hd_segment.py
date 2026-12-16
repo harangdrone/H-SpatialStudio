@@ -152,35 +152,68 @@ CUDA_HINT = ("NVIDIA CUDA 12 (12.8 or later 12.x) and cuDNN 9 are not installed 
              "Installing them makes auto classification about 2.5x faster.")
 
 
+# onnxruntime-gpu(CUDA 12 판)의 CUDA 실행기가 직접 필요로 하는 NVIDIA DLL — 하나라도 없으면 조용히 CPU 로 떨어짐
+CUDA_DLLS = ("cudart64_12.dll", "cublasLt64_12.dll", "cublas64_12.dll", "cufft64_11.dll", "cudnn64_9.dll")
+
+
+def _ver(p):
+    import re
+    return [int(x) for x in re.findall(r"\d+", p)]
+
+
 def cuda_dirs() -> list[str]:
-    """윈도: 사용자가 깐 CUDA 12 · cuDNN 9 의 DLL 폴더(우리는 NVIDIA DLL 을 넣지 않음). 새 판이 앞."""
+    """윈도: 사용자가 깐 CUDA 12 · cuDNN 9 의 DLL 이 실제로 든 폴더(우리는 NVIDIA DLL 을 넣지 않음). 새 판이 앞.
+    cuDNN 9 설치 파일은 판마다 DLL 자리가 다름(bin · bin\\12.x · bin\\12.x\\x64 등) — 정해 둔 모양 대신 CUDNN 폴더 아래에서
+    cudnn64_9.dll 을 직접 찾음(12-16 윈도 시험: bin\\12.9 폴더는 있었지만 DLL 이 없어 CPU 로 떨어짐)."""
     import glob
     import os
     import re
     if os.name != "nt":
         return []
-
-    def ver(p):
-        return [int(x) for x in re.findall(r"\d+", p)]
-    out = []
+    cand = []
     for k in sorted((k for k in os.environ if k.upper().startswith("CUDA_PATH_V12")), reverse=True):
-        out.append(os.path.join(os.environ[k], "bin"))
+        cand.append(os.path.join(os.environ[k], "bin"))
     cp = os.environ.get("CUDA_PATH")
     if cp and re.search(r"v12\.", cp):
-        out.append(os.path.join(cp, "bin"))
+        cand.append(os.path.join(cp, "bin"))
     pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-    out += sorted(glob.glob(os.path.join(pf, "NVIDIA GPU Computing Toolkit", "CUDA", "v12.*", "bin")), key=ver, reverse=True)
-    out += sorted(glob.glob(os.path.join(pf, "NVIDIA", "CUDNN", "v9.*", "bin", "12.*")), key=ver, reverse=True)   # cuDNN 9 설치 파일 기본 위치
-    out += sorted(glob.glob(os.path.join(pf, "NVIDIA", "CUDNN", "v9.*", "bin")), key=ver, reverse=True)
+    cand += sorted(glob.glob(os.path.join(pf, "NVIDIA GPU Computing Toolkit", "CUDA", "v12.*", "bin")), key=_ver, reverse=True)
+    for d in cand[:]:                                  # CUDA 12.x 의 bin\x64 (새 판 모양) 도
+        cand.append(os.path.join(d, "x64"))
+    cudnn = []
+    for root in sorted(glob.glob(os.path.join(pf, "NVIDIA", "CUDNN", "v9.*")), key=_ver, reverse=True):
+        for dp, dn, fn in os.walk(root):
+            if dp[len(root):].count(os.sep) >= 4:
+                dn[:] = []
+            if any(f.lower() == "cudnn64_9.dll" for f in fn):
+                cudnn.append(dp)
+    # CUDA 12 용(…\12.x…)을 먼저, 13 용은 뒤로(우리 onnxruntime-gpu 는 CUDA 12 판)
+    cudnn.sort(key=lambda d: (0 if re.search(r"[\\/]12\.\d+", d) else 1 if not re.search(r"[\\/]1[3-9]\.\d+", d) else 2,
+                              [-x for x in _ver(d)]))
+    cand += cudnn
     seen, res = set(), []
-    for d in out:
-        if os.path.isdir(d) and d.lower() not in seen:
+    for d in cand:
+        if os.path.isdir(d) and d.lower() not in seen and any(
+                os.path.isfile(os.path.join(d, f)) for f in CUDA_DLLS):
             seen.add(d.lower()); res.append(d)
     return res
 
 
+def cuda_check(dirs=None) -> dict:
+    """필요한 DLL 마다 찾은 자리(없으면 None) — 우리 폴더 다음 PATH 순서."""
+    import os
+    if os.name != "nt":
+        return {}
+    look = list(dirs if dirs is not None else cuda_dirs()) + [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    out = {}
+    for f in CUDA_DLLS:
+        out[f] = next((os.path.join(d, f) for d in look if os.path.isfile(os.path.join(d, f))), None)
+    return out
+
+
 def _prepare_cuda(ort, log):
-    """CUDA·cuDNN DLL 을 찾게 함: 사용자가 깐 폴더를 PATH 앞·DLL 검색 폴더에 더하고, onnxruntime 의 preload_dlls 로 미리 불러 둠."""
+    """CUDA·cuDNN DLL 을 찾게 함: 실제 DLL 이 든 폴더를 PATH 앞·DLL 검색 폴더에 더하고, 찾은 DLL 을 전체 경로로 미리 불러 둠
+    (onnxruntime_providers_cuda.dll 의 의존 DLL 은 PATH 로 찾음 — 미리 불러 두면 이름만으로 잡힘). 없는 DLL 은 로그로 알림."""
     import os
     dirs = cuda_dirs()
     if dirs:
@@ -190,12 +223,25 @@ def _prepare_cuda(ort, log):
                 os.add_dll_directory(d)
             except (OSError, AttributeError):
                 pass
+    found = cuda_check(dirs)
+    if os.name == "nt":
+        import ctypes
+        for f, path in found.items():
+            if path:
+                try:
+                    ctypes.WinDLL(path)
+                except OSError as e:
+                    log(f"CUDA DLL {f} could not be loaded ({e})")
     if hasattr(ort, "preload_dlls"):
         try:
             ort.preload_dlls()
         except Exception:  # noqa: BLE001
             pass
-    return dirs
+    missing = [f for f, v in found.items() if not v]
+    if missing:
+        log("CUDA DLL not found: " + ", ".join(missing)
+            + (" — cuDNN 9 for CUDA 12 is not installed (or its bin folder is elsewhere)" if "cudnn64_9.dll" in missing else ""))
+    return dirs, missing
 
 
 class Labeller:
@@ -207,6 +253,7 @@ class Labeller:
         사용자 PC 에 깔린 것을 씀(NVIDIA DLL 은 넣지 않음). CUDA 를 못 쓰면 CPU 로 끝까지(멈추지 않음) — cpu_hint 로 안내."""
         import onnxruntime as ort
         so = ort.SessionOptions()
+        self.cuda_missing = []
         if threads:
             so.intra_op_num_threads = threads
         have = ort.get_available_providers()
@@ -217,7 +264,7 @@ class Labeller:
             so.enable_mem_pattern = False
             so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         if "CUDAExecutionProvider" in pv:
-            dirs = _prepare_cuda(ort, log)
+            dirs, self.cuda_missing = _prepare_cuda(ort, log)
             log("CUDA/cuDNN folders: " + (", ".join(dirs) if dirs else "none found (using PATH)"))
         if provider in ("dml", "cuda") and len(pv) == 1:
             log(f"{provider} requested but this onnxruntime has only {', '.join(have)} — using CPU")
