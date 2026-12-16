@@ -191,16 +191,24 @@ def fetch_packages(out: Path, target: str | None):
             print(f"{kind}: 이 대상에는 받을 파일이 없음")
             continue
         dst = out / a["name"]
+        want = None
+        if a.get("sha256"):   # 엔진 파일 이름은 태그와 상관없이 같음 → 폴더에 남은 옛 판은 해시로 가려 다시 받음
+            want = urllib.request.urlopen(urllib.request.Request(a["sha256"], headers={"User-Agent": "HSpatialStudio"}), timeout=30).read().decode()
+        ok = lambda: not want or hashlib.sha256(dst.read_bytes()).hexdigest().lower() == want.split()[0].lower()  # noqa: E731
+        if dst.is_file() and not ok():
+            print("옛 판이라 다시 받음:", dst.name)
+            dst.unlink()
         if not dst.is_file():
             print("받는 중", a["url"])
             engines._download(a["url"], dst, kind)
-        if a.get("sha256"):
-            want = urllib.request.urlopen(urllib.request.Request(a["sha256"], headers={"User-Agent": "HSpatialStudio"}), timeout=30).read().decode()
-            if hashlib.sha256(dst.read_bytes()).hexdigest().lower() != want.split()[0].lower():
+            if not ok():
                 dst.unlink()
                 raise SystemExit(f"{a['name']} sha256 불일치")
+        if want:
             (out / (a["name"] + ".sha256")).write_text(want, encoding="utf-8")
-        print("ok", dst)
+        if a.get("tag"):
+            (out / (a["name"] + ".tag")).write_text(a["tag"] + "\n", encoding="utf-8")
+        print("ok", dst, a.get("tag") or "")
     hd_segment.download_models(out)
     print("완료:", out)
 

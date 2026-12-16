@@ -151,7 +151,7 @@ def engine_assets(target: str | None = None):
     base = f"https://github.com/{BRUSH_REPO}/releases/download/{BRUSH_TAG}/{b}"
     return {
         "colmap": dict(url=f"https://github.com/colmap/colmap/releases/download/{COLMAP_TAG}/{c}", name=c, license="BSD-3-Clause") if c else None,
-        "brush": dict(url=base, name=b, license="Apache-2.0", sha256=base + ".sha256"),
+        "brush": dict(url=base, name=b, license="Apache-2.0", sha256=base + ".sha256", tag=BRUSH_TAG),
     }
 
 
@@ -222,6 +222,11 @@ def install_engines():
             arc = eng / a["name"]
             want = None
             if local:
+                tagf = local.with_name(local.name + ".tag")   # build.py --packages 가 적어 둔 태그 — 옛 판 폴더면 깔지 않음
+                have = tagf.read_text(encoding="utf-8").strip() if tagf.is_file() else None
+                if have and a.get("tag") and have != a["tag"]:
+                    raise RuntimeError(tr(f"폴더의 {a['name']} 은(는) 옛 판({have})입니다. 이 버전에는 {a['tag']} 이(가) 필요합니다.",
+                                          f"{a['name']} in the folder is an older build ({have}); this version needs {a['tag']}."))
                 INSTALL.update(kind=kind, done=0, total=local.stat().st_size)
                 shutil.copyfile(local, arc)
                 INSTALL["done"] = INSTALL["total"]
