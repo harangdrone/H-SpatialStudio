@@ -19,7 +19,7 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Your f
   - If antivirus ransomware protection pauses or blocks processing, add the output folder to its exclusions.
   - See the [release notes](https://github.com/harangdrone/H-SpatialStudio/releases) for details.
 
-- **Faster auto classification on Windows (optional)**: with an NVIDIA graphics card, install CUDA Toolkit 12 (12.8 or later 12.x, e.g. [12.9.2](https://developer.nvidia.com/cuda-12-9-2-download-archive)) and [cuDNN 9](https://developer.nvidia.com/cudnn-downloads) (choose Windows · CUDA 12). Auto classification then runs on the GPU, about 2.5x faster. Without them it runs on the CPU. CUDA 13 is not used. On a computer without internet, download both installers elsewhere and bring them along.
+- **Faster auto classification on Windows (optional)**: with an NVIDIA graphics card, install CUDA Toolkit 12 (12.8 or later 12.x, e.g. [12.9.2](https://developer.nvidia.com/cuda-12-9-2-download-archive)) and [cuDNN 9](https://developer.nvidia.com/cudnn-downloads) (choose Windows · CUDA 12). Auto classification then runs on the GPU, about 3x faster. Without them it runs on the CPU. CUDA 13 is not used. On a computer without internet, download both installers elsewhere and bring them along.
 
 ## How to use
 

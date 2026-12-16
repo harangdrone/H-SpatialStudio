@@ -4,8 +4,8 @@ A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 3
 
 | OS | File |
 |---|---|
-| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.5.0.exe` — installs into your user folder, no administrator rights needed |
-| macOS (Apple Silicon) | `HSpatialStudio-0.5.0-macos-arm64.dmg` — drag the app into the Applications folder |
+| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.6.0.exe` — installs into your user folder, no administrator rights needed |
+| macOS (Apple Silicon) | `HSpatialStudio-0.6.0-macos-arm64.dmg` — drag the app into the Applications folder |
 
 COLMAP and Brush are included, so it works right after installation. With an NVIDIA graphics card, processing runs on the GPU.
 The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
@@ -20,6 +20,21 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 1. Open the DMG and drag H-Spatial Studio into Applications.
 2. Open the app once. When the "cannot be opened" notice appears, click **Done**.
 3. Go to **System Settings › Privacy & Security**, click **"Open Anyway"** near the bottom, then open the app again and enter your password.
+
+## What's new in 0.6.0
+
+- **Auto classification (optional).** Studio can label the splats of a finished 3DGS as building, road, vehicle, person, vegetation or sky. It runs on your computer with ONNX Runtime; nothing is uploaded. The models (about 880 MB) are downloaded once on first use, or copied from a packages folder on computers without internet. A coloured preview PLY shows the classes.
+  - **Windows with an NVIDIA graphics card:** install CUDA Toolkit 12 (12.8 or later 12.x) and cuDNN 9 for CUDA 12, and classification runs on the GPU. In our test (113 photos, RTX 4080 Laptop GPU) it took 216 s instead of 714 s on the CPU. Without them it runs on the CPU to the end and tells you how to speed it up. The installer does not include NVIDIA files. CUDA 13 is not used, and a cuDNN installed only for CUDA 13 is reported in the log.
+- **Works without internet.** Engines and models can be installed from a folder, there is an offline switch, and the H-Space and H-Spatial addresses can be changed for an internal network. An engine archive in that folder that belongs to an older version is not installed.
+- **Large scenes in parts.** Up to 1,500 camera positions train in one run; larger scenes are trained in parts with full steps and more neighbouring photos, then merged.
+- **Level of detail.** Map tile levels are built by merging splats, and an LOD `.rad` file is exported for H-Space. Tile bounding boxes now fit the visible splats.
+- **New Brush engine (hs-v1.0.0-dev.4).** Training now saves a checkpoint every 2,000 steps and watches graphics memory while it runs: when memory gets tight it stops adding splats instead of crashing.
+- **Training continues after a stop.** If the engine still stops part-way, Studio resumes once from the last checkpoint with a lower splat limit instead of starting again from zero, and the log shows the step where it stopped and the checkpoint it resumed from.
+- **More splats from your graphics memory.** The maximum number of splats is set from GPU memory only (Windows: about 4.5 million on a 12 GB GPU, before about 3.2 million for 4,000 px photos), so high-resolution photos are no longer capped too low.
+- **360 input.** More moments are taken from 360 videos with re-triangulation, and the splat penalty is on by default for 360 input (regular photos keep it off).
+- **Mesh memory.** The optional mesh estimates its memory first and uses coarser voxels or fewer cameras to fit.
+- Capture date is written to the results. JSON, OBJ and PLY headers are written as UTF-8 on every OS.
+- The install guide notes adding the output folder to antivirus exclusions if ransomware protection pauses processing.
 
 ## What's new in 0.5.0
 
@@ -57,11 +72,12 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 - Built-in 3D viewer (keyboard and mouse), and "View in H-Space" for more tools on the web.
 - Map folder (`tiles`) for H-Spatial — drop it onto the map and it lands in place.
 - Optional mesh with photo texture (GLB · OBJ) next to the 3DGS.
+- Optional auto classification of the splats (building, road, vehicle, person, vegetation, sky), on your computer.
 - Folders are read with their subfolders.
 - Windows: per-browser setting to use the discrete graphics card for the web (H-Spatial · H-Space).
 
 ## Included third-party software
 
-COLMAP 4.2.1 (BSD-3-Clause) · Brush (Apache-2.0, official source + Harang Drone changes) · PyAV/FFmpeg (BSD / LGPL) · three.js · Spark (MIT). See THIRD_PARTY.md in the installation folder for details.
+COLMAP 4.2.1 (BSD-3-Clause) · Brush (Apache-2.0, official source + Harang Drone changes) · PyAV/FFmpeg (BSD / LGPL) · three.js · Spark (MIT) · ONNX Runtime (MIT) · auto classification models Grounding DINO tiny and SAM 2.1 (Apache-2.0, downloaded on first use). See THIRD_PARTY.md in the installation folder for details.
 
 Contact: https://harangdrone.com
