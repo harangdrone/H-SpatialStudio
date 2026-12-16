@@ -37,16 +37,22 @@ from media import IMG_EXT, VID_EXT  # noqa: E402,F401  (studio.py 에서 씀)
 
 EXPOSURE_SPREAD_ON = 1.0      # 스톱 — 이보다 노출이 퍼진 사진 묶음이면 사진별 밝기 보정 (HGC 드론 0.6스톱: 효과 없음)
 def engine_splat_cap(long_px: float, penalty: bool = False, log=None, pano: bool = False) -> int | None:
-    """상한 식(엔진 문서 4-3): (0.8 × 그래픽 메모리 GB − 1.0)e9 ÷ (2,700 B × 계수), 최소 30만. 맥은 그래픽 메모리 = RAM × 0.67.
-    계수는 360 입력 + 벌점일 때만 0.7(벌점이 360 에서는 200만~250만에서 스스로 멈춤), 그 밖은 1 — 일반 사진은 벌점이 있어도
-    늘어나는 속도가 거의 같아(맥 392장 벌점 5,400회 470만) 상한을 올리면 안 됨.
+    """상한 식(엔진 문서 4-3): (0.8 × 그래픽 메모리 GB − 1.0)e9 ÷ 가우시안 하나당 바이트, 최소 30만.
+    - 윈도·리눅스(NVIDIA, 카드 메모리): 1,900 B, 계수 없음(벌점·360 상관없이) — 대표 승인 2026-12-16(엔진 세션 제안: 12-16 윈도
+      E392 470만 체크포인트만 23.68 dB·멈춤 없음). 12 GB → 452만, 8 GB → 284만, 16 GB → 621만.
+    - 맥(Metal, 그래픽 메모리 = RAM × 0.67): 맥 시험 전까지 예전 그대로 2,700 B, 360 입력 + 벌점일 때만 계수 0.7(벌점이 360 에서는
+      200만~250만에서 스스로 멈춤) — 일반 사진은 벌점이 있어도 늘어나는 속도가 거의 같아 상한을 올리면 안 됨.
     사진 수·학습 사진 크기는 넣지 않음 — 멈추는 개수는 장면·학습 단계가 정함(사진이 가장 큰 교량이 가장 많이 감). long_px 는 기록에만.
     식은 '대부분 장면' 어림이고 나머지는 실행 중 장치(새 엔진 --gpu-mem-budget·체크포인트·이어서 학습)로 지킴. 메모리를 모르면 None."""
     gb = gpu_total_gb()
     if not gb:
         return None
-    k = 0.7 if (penalty and pano) else 1.0
-    cap = int(max((0.8 * gb - 1.0) * 1e9 / (2700.0 * k), 300_000))
+    if sys.platform == "darwin":
+        k = 0.7 if (penalty and pano) else 1.0
+        per = 2700.0 * k
+    else:
+        k, per = 1.0, 1900.0
+    cap = int(max((0.8 * gb - 1.0) * 1e9 / per, 300_000))
     if log:
         log(tr(f"   그래픽 메모리 {gb:.1f} GB · 학습 사진 긴 변 {long_px:.0f} px" + (" · 360 + 벌점" if k < 1 else " · 벌점" if penalty else "") + f" → 가우시안 최대 {cap / 1e6:.2f}백만 개",
                f"   GPU memory {gb:.1f} GB · training long side {long_px:.0f} px" + (" · 360 + penalty" if k < 1 else " · penalty" if penalty else "") + f" → at most {cap / 1e6:.2f} million splats"))
@@ -54,7 +60,7 @@ def engine_splat_cap(long_px: float, penalty: bool = False, log=None, pano: bool
 
 
 def penalty_on(args) -> bool:
-    """--opacity-reg/--scale-reg 를 0 보다 크게 주면 벌점 학습(360 입력이면 상한 식 계수 0.7)."""
+    """--opacity-reg/--scale-reg 를 0 보다 크게 주면 벌점 학습(맥에서 360 입력이면 상한 식 계수 0.7)."""
     args = list(args)
     for i, a in enumerate(args):
         k, _, v = a.partition("=")
