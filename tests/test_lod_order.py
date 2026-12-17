@@ -51,5 +51,56 @@ class LodOrder(unittest.TestCase):
             self.assertFalse((d / "segments_lod.bin").exists())
 
 
+class TileClasses(unittest.TestCase):
+    def test_upper_levels(self):
+        rng = np.random.default_rng(2)
+        full = splats(3000, rng)
+        S = {k: full[k] for k in hd_lod.KEYS} | {"sh": full["sh"], "src": np.arange(3000)}
+        lod = hd_lod.build_lod(S, leaf_max=400)
+        D = lod["depth"]
+        content = []
+        def walk(k, j, path):
+            lo, hi = lod["tiles"][k][j]; content.append((f"t{path}.glb", k, lo, hi))
+            if k:
+                for i in range(2):
+                    if 2 * j + i < len(lod["tiles"][k - 1]):
+                        walk(k - 1, 2 * j + i, path + str(i))
+        walk(D, 0, "")
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            seg = rng.integers(0, 7, 3000).astype(np.uint8); conf = rng.integers(1, 256, 3000).astype(np.uint8)
+            seg.tofile(d / "segments.bin"); conf.tofile(d / "segments_conf.bin")
+            (d / "segments.json").write_text(json.dumps(dict(count=3000, data="segments.bin", confidence="segments_conf.bin")))
+            hd_lod.save_lod_order(d, lod, content)
+            meta = json.loads((d / "segments.json").read_text())
+            t = meta["tiles"]
+            self.assertEqual(t["order"], "tile-content")
+            self.assertEqual(t["count"], sum(len(lod["levels"][k]["pos"]) for k in range(D + 1)))
+            self.assertEqual(sum(n for _, _, n in t["index"]), t["count"])
+            ts = np.fromfile(d / "segments_tiles.bin", np.uint8)
+            byname = {u: (s0, n) for u, s0, n in t["index"]}
+            src0 = lod["levels"][0]["src"]
+            for name, k, lo, hi in content:                      # leaves = segments_lod values
+                if k == 0:
+                    s0, n = byname[name]
+                    np.testing.assert_array_equal(ts[s0:s0 + n], seg[src0[lo:hi]])
+            # one upper node: weighted vote of its two children
+            name, k, lo, hi = next(c for c in content if c[1] == 1)
+            s0, _ = byname[name]
+            L1, L0 = lod["levels"][1], lod["levels"][0]
+            i = 0
+            c = int(L1["child"][lo + i]); kids = [c, c + 1][:int(L1["nchild"][lo + i])]
+            w = {}
+            for q in kids:
+                cl = int(seg[src0[q]])
+                if cl:
+                    w[cl] = w.get(cl, 0) + float(np.clip(L0["opa"][q], 1e-6, .9999) * hd_lod._area(L0["lsc"][q:q + 1])[0]) * conf[src0[q]] / 255
+            self.assertEqual(int(ts[s0 + i]), max(w, key=w.get) if w else 0)
+            # export without tiles (RAD only) drops the field
+            hd_lod.save_lod_order(d, lod, None)
+            self.assertNotIn("tiles", json.loads((d / "segments.json").read_text()))
+            self.assertFalse((d / "segments_tiles.bin").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -203,6 +203,7 @@ def build_tiles(S: dict, out: Path, leaf_max: int = 300_000, log=None, lod: dict
             log(f"   tile {name}: {len(idx):,}")
         t["refine"] = "REPLACE"
         t["content"] = dict(uri=name)
+        stats.setdefault("content", []).append((name, k, int(lo), int(hi)))   # 분류를 타일 내용 순서로 옮길 때 씀
         if kids:
             for c2 in kids:
                 c2.pop("_lo"); c2.pop("_hi")
@@ -397,7 +398,7 @@ def export(ply: Path, align_json: Path, out: Path, name: str = "3DGS", max_sh: i
         if log:
             log(f"   RAD {rad.name}: {r['count']:,} ({r['bytes'] / 1e6:.0f} MB)")
     write_tileset(out, root, info, align, name)
-    save_lod_order(out.parent, lod)          # 분류를 tiles · model.rad 순서로 붙이기 위한 잎 순서
+    save_lod_order(out.parent, lod, st.get("content"))   # 분류를 tiles · model.rad 순서로 붙이기 위한 잎 순서 · 단계 트리
     return info
 
 

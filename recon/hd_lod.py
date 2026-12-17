@@ -197,15 +197,49 @@ def build_lod(S: dict, leaf_max: int = 300_000, log=None) -> dict:
 # export 가 '잎 자리 → model.ply 번호'(int32)를 결과 폴더 lod_order.bin 에 남기고, 분류가 있으면 그 순서로 옮겨 씀
 # (segments.json 'lod' 필드 — harangdrone.segments/1 의 선택 필드, 웹과 합의 2026-12-17). 위 단계(합친 가우시안)는 분류 없음.
 LOD_ORDER = "lod_order.bin"
+LOD_TREE = "lod_tree.npz"       # 지도용 tiles 의 위 단계까지: 단계별 child·nchild, 잎 무게, 타일 내용 목록(uri, 단계, 시작, 끝)
 
 
-def save_lod_order(result: Path, lod: dict):
-    """build_lod 결과의 잎 순서를 남김(load_splats 가 src 를 줬을 때만) → 분류가 있으면 바로 옮김."""
+def save_lod_order(result: Path, lod: dict, content: list | None = None):
+    """build_lod 결과의 잎 순서(+ tiles 가 있으면 단계 트리)를 남김(load_splats 가 src 를 줬을 때만) → 분류가 있으면 바로 옮김."""
+    result = Path(result)
     src = lod["levels"][0].get("src")
+    (result / LOD_TREE).unlink(missing_ok=True)
     if src is None:
         return
-    np.asarray(src, np.int32).tofile(Path(result) / LOD_ORDER)
+    np.asarray(src, np.int32).tofile(result / LOD_ORDER)
+    if content:
+        L0 = lod["levels"][0]
+        arr = dict(w0=(np.clip(L0["opa"], 1e-6, 0.9999) * _area(L0["lsc"])).astype(np.float32),
+                   levels=np.array([len(L["pos"]) for L in lod["levels"]], np.int64),
+                   uri=np.array([c[0] for c in content]), span=np.array([c[1:] for c in content], np.int64))
+        for k, L in enumerate(lod["levels"][1:], 1):
+            arr[f"child{k}"] = L["child"].astype(np.int32)
+            arr[f"nchild{k}"] = L["nchild"].astype(np.int8)
+        np.savez(result / LOD_TREE, **arr)
     segments_to_lod(result)
+
+
+def _tile_classes(tree, seg0: np.ndarray, conf0: np.ndarray | None):
+    """잎(levels[0]) 분류 → 단계마다 분류·확신. 위 단계 가우시안 = 합쳐진 잎들의 (무게 × 확신) 합이 가장 큰 분류
+    (미분류 0 은 분류된 잎이 하나도 없을 때만), 확신 = 그 분류 몫. 잎은 원래 값 그대로."""
+    nc = int(max(int(seg0.max(initial=0)), 6)) + 1
+    w = tree["w0"].astype(np.float64) * ((conf0.astype(np.float64) / 255) if conf0 is not None else 1.0)
+    H = np.zeros((len(seg0), nc), np.float32)
+    H[np.arange(len(seg0)), seg0] = w
+    H[:, 0] = 0                                                  # 미분류 잎은 표를 내지 않음
+    segs, confs = [seg0], [conf0 if conf0 is not None else None]
+    for k in range(1, len(tree["levels"])):
+        c, m = tree[f"child{k}"].astype(np.int64), tree[f"nchild{k}"]
+        Hk = H[c].copy()
+        two = m == 2
+        Hk[two] += H[c[two] + 1]
+        tot = Hk.sum(1)
+        s = np.where(tot > 0, Hk.argmax(1), 0).astype(np.uint8)
+        cf = np.where(tot > 0, np.round(Hk.max(1) / np.maximum(tot, 1e-30) * 255), 0).astype(np.uint8)
+        segs.append(s); confs.append(cf)
+        H = Hk
+    return segs, confs
 
 
 def segments_to_lod(result: Path) -> bool:
@@ -234,6 +268,31 @@ def segments_to_lod(result: Path) -> bool:
     if not ok:
         meta.pop("lod", None)
         for f in ("segments_lod.bin", "segments_lod_conf.bin"):
+            (result / f).unlink(missing_ok=True)
+    # 지도용 tiles: 모든 타일 내용(위 단계 포함) 순서 — segments.json 'tiles' (웹과 합의 2026-12-17)
+    tok = False
+    tree_p = result / LOD_TREE
+    if ok and tree_p.is_file():
+        with np.load(tree_p) as tree:
+            if int(tree["levels"][0]) == len(order):
+                segs, confs = _tile_classes(tree, seg[order], conf[order] if conf is not None else None)
+                index, parts, cparts, start = [], [], [], 0
+                for uri, (k, lo, hi) in zip(tree["uri"].tolist(), tree["span"].tolist()):
+                    index.append([uri, start, hi - lo]); start += hi - lo
+                    parts.append(segs[k][lo:hi])
+                    if confs[k] is not None:
+                        cparts.append(confs[k][lo:hi])
+                np.concatenate(parts).tofile(result / "segments_tiles.bin")
+                tiles = dict(data="segments_tiles.bin", order="tile-content", count=start, index=index)
+                if conf is not None:
+                    np.concatenate(cparts).tofile(result / "segments_tiles_conf.bin")
+                    tiles = dict(data="segments_tiles.bin", confidence="segments_tiles_conf.bin", order="tile-content",
+                                 count=start, index=index)
+                meta["tiles"] = tiles
+                tok = True
+    if not tok:
+        meta.pop("tiles", None)
+        for f in ("segments_tiles.bin", "segments_tiles_conf.bin"):
             (result / f).unlink(missing_ok=True)
     meta_p.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return ok
