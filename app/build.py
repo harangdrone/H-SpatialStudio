@@ -177,6 +177,11 @@ def inno_setup(app: Path, dist: Path, ver: str, build: Path):
 
 
 def dmg(app: Path, dist: Path, ver: str):
+    import plistlib                                  # PyInstaller 는 Info.plist 버전을 0.0.0 으로 둠 → 앱 버전으로(Finder '정보 가져오기')
+    pl = app / "Contents" / "Info.plist"
+    info = plistlib.loads(pl.read_bytes())
+    info["CFBundleShortVersionString"] = info["CFBundleVersion"] = ver
+    pl.write_bytes(plistlib.dumps(info))
     out = dist / f"{NAME}-{ver}-macos-{platform.machine()}.dmg"
     stage = dist / "dmg"
     shutil.rmtree(stage, ignore_errors=True)

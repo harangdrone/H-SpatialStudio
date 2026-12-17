@@ -94,6 +94,8 @@ APP=$!
 ok=0
 for i in $(seq 1 60); do curl -sf "http://127.0.0.1:$PORT/api/state" -o "$W/state.json" && { ok=1; break; }; sleep 1; done
 [ "$ok" = 1 ] || { kill $APP 2>/dev/null; cat "$W/app.log" >&2; echo "app did not answer" >&2; exit 1; }
+PV="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/HSpatialStudio.app/Contents/Info.plist)"
+[ "$PV" = "$VER" ] || { echo "Info.plist version $PV is not $VER" >&2; exit 1; }
 "$VPY" -c "import json,sys;s=json.load(open(sys.argv[1],encoding='utf-8'));e=s['engines'];print('version',s['version'],'colmap',e['colmap'],'brush',e['brush']);assert s['version']==sys.argv[2] and e['colmap'] and e['brush']" "$W/state.json" "$VER"
 curl -sf "http://127.0.0.1:$PORT/" -o "$W/index.html" && grep -q "H-Spatial Studio" "$W/index.html"
 curl -sf "http://127.0.0.1:$PORT/viewer.html" -o "$W/viewer.html" && grep -q "SplatMesh" "$W/viewer.html"
