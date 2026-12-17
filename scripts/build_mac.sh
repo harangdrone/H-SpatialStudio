@@ -59,6 +59,9 @@ if [ "$UPDATE_LOCK" = 1 ] || [ ! -f app/requirements-macos.lock ]; then
   echo "wrote $LOCK — commit it"
 else
   "${CLEAN[@]}" "$VPY" -m pip install -q -r app/requirements-macos.lock
+  # the lock must cover app/requirements.txt — 0.6.0 shipped without onnxruntime because the lock was older than it
+  MISS="$("${CLEAN[@]}" "$VPY" -m pip install --dry-run -r app/requirements.txt 2>&1 | grep -i '^Would install' || true)"
+  [ -z "$MISS" ] || { echo "app/requirements-macos.lock is missing packages from app/requirements.txt ($MISS) — run with --update-lock" >&2; exit 1; }
 fi
 
 # python.org Python has no root certificates until "Install Certificates" is run — use certifi's bundle for downloads
