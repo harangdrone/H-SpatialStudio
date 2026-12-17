@@ -1,13 +1,13 @@
 # 사용하는 외부 프로그램 · 라이브러리
 
-H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드입니다.
+H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드이며 Apache License 2.0 으로 배포합니다(이 파일 옆 LICENSE · NOTICE). H-Spatial 이름과 로고는 상표이며 이 사용권에 포함되지 않습니다.
 
 ## 함께 설치되는 엔진 (engines 폴더 · 별도 프로그램으로 실행)
 
 | 이름 | 용도 | 라이선스 | 배포처 |
 |---|---|---|---|
 | COLMAP 4.2.1 | 사진 위치 계산 (SfM) | BSD-3-Clause. 배포판에 든 의존 라이브러리(Qt · Ceres · CUDA 런타임 등)는 각자의 라이선스 — engines/colmap 폴더의 라이선스 파일 참고 | https://github.com/colmap/colmap |
-| Brush — 하랑드론 포크 [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush) (공식 저장소 2026-11-22 커밋 d43bd1e 기반) | 3DGS 학습 | Apache-2.0. **하랑드론이 수정함**: 사진별 밝기·색 보정(`--exposure-compensation`) 추가 — 소스·변경 목록(CHANGES.md)·실행 파일은 포크 저장소에, 설치 폴더 engines/brush 에도 LICENSE · CHANGES.md · SOURCE.txt | https://github.com/ArthurBrussee/brush (원본) |
+| Brush — 하랑드론 포크 [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush) (공식 저장소 2026-11-22 커밋 d43bd1e 기반) | 3DGS 학습 | Apache-2.0. **하랑드론이 수정함**(릴리스 hs-v1.0.0-dev.4): 사진별 밝기·색 보정, 학습 고침·속도 개선, 최적화 메모리 줄이기, 그래픽 메모리 지키기, 이어서 학습할 수 있는 체크포인트, 학습이 멈추면 0 이 아닌 종료 코드 — 소스·변경 목록(CHANGES.md)·실행 파일은 포크 저장소에, 설치 폴더 engines/brush 에도 LICENSE · CHANGES.md · SOURCE.txt | https://github.com/ArthurBrussee/brush (원본) |
 
 ## 처음 쓸 때 내려받는 모델 (자동 분류에서만)
 

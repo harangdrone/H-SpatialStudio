@@ -1,0 +1,15 @@
+H-Spatial Studio
+Copyright 2026 Harang Drone (H-Spatial)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party programs, libraries and models used by H-Spatial Studio keep their
+own licenses. They are listed in app/THIRD_PARTY.md (in an installed program:
+THIRD_PARTY.md next to the executable), with the license files of the engines
+in the engines folder.
+
+The names "H-Spatial" and "H-Spatial Studio" and the H-Spatial logos
+(assets/icon-512.png, app/ui/logo.png and the program icons made from them)
+are trademarks of Harang Drone. They are not licensed under the Apache License
+(see Section 6 of the License). Modified versions must not use them in a way
+that suggests they are made or endorsed by Harang Drone.

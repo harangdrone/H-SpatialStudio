@@ -1,13 +1,13 @@
 # Third-party programs and libraries
 
-The H-Spatial Studio program itself is H-Spatial (Harang Drone) code.
+The H-Spatial Studio program itself is H-Spatial (Harang Drone) code, licensed under the Apache License 2.0 (LICENSE and NOTICE next to this file). The H-Spatial names and logos are trademarks and are not covered by that license.
 
 ## Engines installed alongside (engines folder, run as separate programs)
 
 | Name | Purpose | License | Source |
 |---|---|---|---|
 | COLMAP 4.2.1 | Camera pose estimation (SfM) | BSD-3-Clause. Libraries inside the release (Qt, Ceres, CUDA runtime, etc.) keep their own licenses — see the license files in engines/colmap | https://github.com/colmap/colmap |
-| Brush — H-Spatial fork [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush) (based on upstream commit d43bd1e of 2026-11-22) | 3DGS training | Apache-2.0. **Modified by Harang Drone**: adds per-photo brightness/colour compensation (`--exposure-compensation`). The fork's source, its list of changes (CHANGES.md) and the binaries are in the fork repository; LICENSE, CHANGES.md and SOURCE.txt are also in engines/brush of the installation | https://github.com/ArthurBrussee/brush (original) |
+| Brush — H-Spatial fork [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush) (based on upstream commit d43bd1e of 2026-11-22) | 3DGS training | Apache-2.0. **Modified by Harang Drone** (release hs-v1.0.0-dev.4): per-photo brightness/colour compensation, training fixes and speed-ups, lower optimizer memory, GPU memory guard, resumable checkpoints and a non-zero exit code when training stops. The fork's source, its full list of changes (CHANGES.md) and the binaries are in the fork repository; LICENSE, CHANGES.md and SOURCE.txt are also in engines/brush of the installation | https://github.com/ArthurBrussee/brush (original) |
 
 ## Models downloaded on first use (auto classification only)
 

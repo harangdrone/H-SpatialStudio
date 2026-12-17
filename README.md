@@ -81,5 +81,11 @@ scripts/build_mac.sh --upload v0.5.1  # build, test, then attach the DMG to that
 
 ## License
 
-The H-Spatial Studio code is proprietary to H-Spatial (Harang Drone). It may not be used or redistributed without permission. A license has not been decided yet.
-Third-party programs and libraries are listed in [app/THIRD_PARTY.md](app/THIRD_PARTY.md).
+H-Spatial Studio is licensed under the [Apache License 2.0](LICENSE). You may use it, including commercially, change it and redistribute it under that license. See [NOTICE](NOTICE).
+
+- The names "H-Spatial" and "H-Spatial Studio" and the H-Spatial logos are trademarks of Harang Drone and are not covered by the Apache License.
+- Third-party programs, libraries and models keep their own licenses. They are listed in [app/THIRD_PARTY.md](app/THIRD_PARTY.md).
+
+## Contributing
+
+We are not accepting pull requests yet. Bug reports and suggestions are welcome as GitHub issues.
