@@ -41,7 +41,8 @@ if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]; then
 fi
 
 W="$(mktemp -d /tmp/hsbuild.XXXXXX)"
-trap 'rm -rf "$W"' EXIT
+APP=
+trap '[ -n "$APP" ] && kill "$APP" 2>/dev/null; rm -rf "$W"' EXIT   # a failed smoke test must not leave the app running
 mkdir "$W/src"
 git -C "$REPO" archive HEAD | tar -x -C "$W/src"
 [ -f "$LOCK" ] && cp "$LOCK" "$W/src/app/requirements-macos.lock"
