@@ -4,8 +4,8 @@ A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 3
 
 | OS | File |
 |---|---|
-| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.6.0.exe` — installs into your user folder, no administrator rights needed |
-| macOS (Apple Silicon) | `HSpatialStudio-0.6.0-macos-arm64.dmg` — drag the app into the Applications folder |
+| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.6.1.exe` — installs into your user folder, no administrator rights needed |
+| macOS (Apple Silicon) | `HSpatialStudio-0.6.1-macos-arm64.dmg` — drag the app into the Applications folder |
 
 COLMAP and Brush are included, so it works right after installation. With an NVIDIA graphics card, processing runs on the GPU.
 The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
@@ -20,6 +20,12 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 1. Open the DMG and drag H-Spatial Studio into Applications.
 2. Open the app once. When the "cannot be opened" notice appears, click **Done**.
 3. Go to **System Settings › Privacy & Security**, click **"Open Anyway"** near the bottom, then open the app again and enter your password.
+
+## What's new in 0.6.1
+
+- **Auto classification works on macOS.** In 0.6.0 the macOS app could not download the classification models (certificate error) and was missing the ONNX Runtime component, so classification stopped. Both are fixed; certificate checks stay on. Windows was not affected.
+- **Classification for map tiles and the LOD file.** Results with auto classification now also include the classes in the order of the map tiles and the `.rad` file (`segments_lod.bin`), so viewers can show them on those formats too.
+- The macOS app now shows its version in Finder (it showed 0.0.0).
 
 ## What's new in 0.6.0
 
