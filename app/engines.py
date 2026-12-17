@@ -155,13 +155,28 @@ def engine_assets(target: str | None = None):
     }
 
 
+def _net():
+    """recon/hd_net.py (HTTPS 인증서) — build.py 처럼 studio.py 없이 불려도 찾게."""
+    try:
+        import hd_net
+    except ModuleNotFoundError:
+        rec = Path(__file__).resolve().parent.parent / "recon"
+        if not rec.is_dir():
+            raise
+        sys.path.insert(0, str(rec))
+        import hd_net
+    return hd_net
+
+
 INSTALL = {"state": "idle", "kind": None, "done": 0, "total": 0, "error": None}
 
 
 def _download(url: str, dst: Path, kind: str):
     import urllib.request
+
+    hd_net = _net()
     req = urllib.request.Request(url, headers={"User-Agent": "HSpatialStudio"})
-    with urllib.request.urlopen(req, timeout=60) as r, open(dst, "wb") as f:
+    with hd_net.urlopen(req, timeout=60) as r, open(dst, "wb") as f:
         INSTALL.update(kind=kind, done=0, total=int(r.headers.get("Content-Length") or 0))
         while chunk := r.read(1 << 20):
             f.write(chunk)
@@ -206,6 +221,8 @@ def install_engines():
     진행 상황은 INSTALL."""
     import hashlib
     import urllib.request
+
+    hd_net = _net()
     import netcfg
     INSTALL.update(state="running", error=None)
     try:
@@ -236,7 +253,7 @@ def install_engines():
             else:
                 _download(a["url"], arc, kind)
                 if a.get("sha256"):
-                    want = urllib.request.urlopen(urllib.request.Request(a["sha256"], headers={"User-Agent": "HSpatialStudio"}), timeout=30).read().decode().split()[0]
+                    want = hd_net.urlopen(urllib.request.Request(a["sha256"], headers={"User-Agent": "HSpatialStudio"}), timeout=30).read().decode().split()[0]
             if want:
                 got = hashlib.sha256(arc.read_bytes()).hexdigest()
                 if want.lower() != got.lower():

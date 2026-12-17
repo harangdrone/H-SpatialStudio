@@ -2,6 +2,7 @@ numpy>=1.26
 pillow>=11.0
 av>=14.0
 pywebview>=5.3
+certifi>=2024.2.2   # 맥 패키지 앱에는 시스템 인증서 폴더가 없어 HTTPS 내려받기에 씀(recon/hd_net.py)
 scipy>=1.11
 scikit-image>=0.22
 fast-simplification>=0.1.7

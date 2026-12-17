@@ -91,6 +91,8 @@ def download_models(mdir: Path, log=print, check=lambda: None, tries: int = 5, f
     import shutil
     import urllib.error
     import urllib.request
+
+    import hd_net
     mdir.mkdir(parents=True, exist_ok=True)
     need = [n for n, (_, _, size) in MODEL_FILES.items() if not ((mdir / n).is_file() and (mdir / n).stat().st_size == size)]
     if offline:
@@ -122,7 +124,7 @@ def download_models(mdir: Path, log=print, check=lambda: None, tries: int = 5, f
                 log(f"download {name} ({size / 1e6:.0f} MB)" + (f", resuming at {got / size * 100:.0f}%" if got else ""))
                 req = urllib.request.Request(url, headers={"User-Agent": "HSpatialStudio", **({"Range": f"bytes={got}-"} if got else {})})
                 try:
-                    with urllib.request.urlopen(req, timeout=60) as r:
+                    with hd_net.urlopen(req, timeout=60) as r:
                         if got and r.status != 206:              # 이어 받기를 안 받아 주면 처음부터
                             got = 0
                         with open(tmp, "ab" if got else "wb") as f:
