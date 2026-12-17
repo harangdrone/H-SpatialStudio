@@ -31,6 +31,7 @@ from hd_align import read_gps  # noqa: E402
 from hd_i18n import tr  # noqa: E402
 from hd_finish import finish  # noqa: E402
 
+import extensions  # noqa: E402
 import fisheye  # noqa: E402
 import media  # noqa: E402
 from media import IMG_EXT, VID_EXT  # noqa: E402,F401  (studio.py 에서 씀)
@@ -353,6 +354,7 @@ class Job:
         self.done_steps.append(key)
         self.step_frac = 1.0
         self.log(tr(f"   완료 ({self.timing[key]:.0f}초)", f"   done ({self.timing[key]:.0f} s)"))
+        extensions.step_done(self, key)
 
     def start(self):
         threading.Thread(target=self._main, daemon=True).start()

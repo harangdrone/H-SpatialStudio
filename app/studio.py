@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import engines
+import extensions
 import netcfg
 
 
@@ -281,13 +282,22 @@ class H(BaseHTTPRequestHandler):
             if j and j.state == "done" and STATE.get("shown") is not j:     # 처리가 끝나면 오른쪽 뷰어에 바로 그 결과
                 STATE["result_dir"], STATE["shown"] = j.out, j
             rd = result_dir()
-            return self._json(dict(version=VERSION, lang=lang(), engines=engines.describe(), presets=PRESETS, steps=STEPS,
-                                   job=j.snapshot(since) if j else None, window=bool(STATE["window"]),
-                                   resultDir=str(rd) if rd else None))
+            st = dict(version=VERSION, lang=lang(), engines=engines.describe(), presets=PRESETS, steps=STEPS,
+                      job=j.snapshot(since) if j else None, window=bool(STATE["window"]),
+                      resultDir=str(rd) if rd else None)
+            ext = extensions.state()
+            if ext is not None:            # 확장이 없으면 이 칸 자체가 없음
+                st["ext"] = ext
+            return self._json(st)
         if u.path == "/api/gpu":
             if not self._local_only():
                 return self._json({"error": "forbidden"}, 403)
             return self._json(gpu.describe())
+        if u.path.startswith("/api/ext/"):
+            if not self._local_only():
+                return self._json({"error": "forbidden"}, 403)
+            r = extensions.handle("GET", u.path, parse_qs(u.query))
+            return self._json(*r) if r else self._json({"error": "not found"}, 404)
         if u.path.startswith("/result/"):
             return self._result(unquote(u.path[len("/result/"):]))
         rel = "index.html" if u.path in ("/", "") else unquote(u.path.lstrip("/"))
@@ -411,6 +421,9 @@ class H(BaseHTTPRequestHandler):
             if p and os.path.exists(p):
                 reveal(p)
             return self._json({"ok": True})
+        r = extensions.handle("POST", u.path, b) if u.path.startswith("/api/ext/") else None
+        if r:
+            return self._json(*r)
         self._json({"error": "not found"}, 404)
 
 
@@ -500,6 +513,7 @@ def main():
     ap.add_argument("--lang", choices=["en", "ko"], help="화면 언어 (영어 · 한국어)")
     a = ap.parse_args()
     _log_file()
+    extensions.load()
     srv, port = _serve(a.port)
     url = f"http://127.0.0.1:{port}/"
     e = engines.describe()

@@ -63,7 +63,7 @@ NVIDIA_DLL = re.compile(r"^(cudart|cublas|cublasLt|cufft|curand|cusparse|cusolve
 NVIDIA_DIR = re.compile(r"NVIDIA GPU Computing Toolkit|[\\/]NVIDIA[\\/]CUDNN|[\\/]TensorRT", re.I)
 
 
-def pyinstaller(dist: Path, build: Path):
+def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
     ico, icns = make_icons(build)
     sep = os.pathsep
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed", "--name", NAME,
@@ -73,11 +73,16 @@ def pyinstaller(dist: Path, build: Path):
            "--hidden-import", "hd_finish", "--hidden-import", "hd_align", "--hidden-import", "hd_tiles", "--hidden-import", "hd_lod", "--hidden-import", "hd_partition",
            "--hidden-import", "hd_ply", "--hidden-import", "hd_colmap", "--hidden-import", "imu360",
            "--hidden-import", "hd_mesh", "--hidden-import", "hd_holes", "--hidden-import", "hd_texture", "--hidden-import", "hd_segment",
+           "--hidden-import", "extensions",
            "--collect-submodules", "skimage.measure", "--collect-all", "fast_simplification", "--collect-all", "onnxruntime",
            "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
            "--distpath", str(dist), "--workpath", str(build), "--specpath", str(build), str(HERE / "studio.py")]
     if IS_MAC:
         cmd += ["--osx-bundle-identifier", "com.hspatial.studio"]
+    if ext:                    # 확장(hs_ext 패키지)이 든 폴더를 함께 — 없으면 지금 빌드 그대로
+        if not (ext / "hs_ext" / "__init__.py").is_file():
+            raise SystemExit(f"--with: {ext} 에 hs_ext 패키지가 없습니다")
+        cmd[-1:-1] = ["--paths", str(ext), "--collect-all", "hs_ext"]
     print(" ".join(cmd))
     # NVIDIA DLL 은 넣지 않음(사용자 PC 에 깐 CUDA 12 · cuDNN 9 를 씀) — 빌드 PC 에 CUDA 가 깔려 있으면 PyInstaller 가
     # onnxruntime_providers_cuda.dll 의 의존 DLL 을 PATH 에서 집어 옴(12-17 윈도 시험: 앱 600 → 1,610 MB). PATH 에서 빼고, 남으면 지움.
@@ -96,6 +101,9 @@ def pyinstaller(dist: Path, build: Path):
     (home / "engines").mkdir(exist_ok=True)
     for f in ("README.md", "THIRD_PARTY.md", "README.ko.md", "THIRD_PARTY.ko.md"):
         shutil.copy(HERE / f, home / f)
+    for f in ("LICENSE", "NOTICE"):
+        if (ROOT / f).is_file():
+            shutil.copy(ROOT / f, home / f)
     return app, home
 
 
@@ -220,6 +228,7 @@ def main():
     ap.add_argument("--installer", action="store_true", help="설치 파일(윈도 .exe · 맥 .dmg)까지")
     ap.add_argument("--models", action="store_true", help="자동 분류 모델(약 880 MB)도 engines/seg 에 넣음")
     ap.add_argument("--packages", metavar="DIR", help="프로그램은 만들지 않고 폐쇄망용 엔진·모델 파일만 DIR 에 받음")
+    ap.add_argument("--with", dest="ext", metavar="DIR", help="확장(hs_ext 패키지)이 든 폴더를 함께 빌드 — 없으면 공개 판 그대로")
     ap.add_argument("--target", choices=("win-cuda", "win-cpu", "mac-arm64"), help="--packages 대상(기본: 이 컴퓨터)")
     a = ap.parse_args()
     if a.packages:
@@ -229,7 +238,7 @@ def main():
         shutil.rmtree(d, ignore_errors=True)
     build.mkdir(parents=True)
     ver = version()
-    app, home = pyinstaller(dist, build)
+    app, home = pyinstaller(dist, build, Path(a.ext).resolve() if a.ext else None)
     if a.engines:
         bundle_engines(home)
     if a.brush_src:
