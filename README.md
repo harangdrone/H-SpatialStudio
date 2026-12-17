@@ -4,6 +4,7 @@ Create **3D Gaussian Splatting (3DGS)** scenes from **photos, videos, 360° phot
 H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Your files never leave your computer.
 
 - Output: `model.ply` for H-Space (3D viewer), plus a `tiles/` folder that drops straight onto the H-Spatial map when the input has GPS
+- Optional mesh (GLB · OBJ): geometry for analysis and collisions — sunlight and flood analysis, drone simulator collisions, volume and cross-sections. It is not good enough to show as a 3D model; use the 3DGS for that
 - Built-in 3D viewer (keyboard and mouse); more tools via "View in H-Space" on the web (harangdrone.com)
 - The installers include COLMAP and Brush — install and start right away
 - **English and Korean** interface — switch with the EN / 한국어 buttons at the top (the choice is remembered; the first start follows the system language)

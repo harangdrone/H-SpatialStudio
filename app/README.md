@@ -34,6 +34,7 @@ Create **3DGS from photos, videos and 360° photos/videos** on your own computer
 | Undistort | COLMAP |
 | 3DGS training | Brush |
 | Orientation & map position | Levelling, GPS position and real-world scale, cleanup, map tiles |
+| Mesh & photo texture (optional) | Geometry for analysis and collisions (sunlight, flood, drone simulator, volume, cross-sections) — not good enough to show as a 3D model; use the 3DGS for that |
 
 ## Faster auto classification on Windows (optional)
 

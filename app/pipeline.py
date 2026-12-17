@@ -1026,6 +1026,8 @@ class Job:
             self.begin("mesh")
             try:
                 self.result["mesh"] = self._mesh(s0, ds / "images")
+                self.log(tr("   메시는 분석·충돌용 형상입니다(일조·침수 분석, 시뮬레이터 충돌, 부피·단면). 보여 주는 3D 모델로는 3DGS 를 쓰세요.",
+                            "   The mesh is geometry for analysis and collisions (sunlight, flood, simulator, volume, cross-sections). Use the 3DGS to show the model."))
             except Cancelled:
                 raise
             except Exception as e:  # noqa: BLE001  메시가 안 돼도 3DGS 결과는 그대로 씀

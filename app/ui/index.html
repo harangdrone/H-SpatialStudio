@@ -116,6 +116,7 @@ body.dragging .cover{display:flex}
     <h2 data-en="2. Quality">2. 품질</h2>
     <div class="seg" id="presets"></div>
     <label class="chk"><input type="checkbox" id="mesh" autocomplete="off"><span data-en="Also make a mesh with photo texture (GLB · OBJ) — takes extra time">메시(사진 텍스처, GLB · OBJ)도 만들기 — 시간이 더 걸립니다</span></label>
+    <div class="hint" style="margin:4px 0 0 22px" data-en="Geometry for analysis and collisions — not good enough to show as a 3D model. Used for sunlight and flood analysis, drone simulator collisions, and volume and cross-section measurement.">분석·충돌용 형상입니다 — 보여 주는 3D 모델로 쓰기에는 품질이 낮습니다. 일조·침수 분석, 드론 시뮬레이터 충돌, 부피·단면 측정에 씁니다.</div>
     <label class="chk"><input type="checkbox" id="segment" autocomplete="off"><span data-en="Also classify the 3DGS (building · road · vehicle · tree …) — downloads models once (about 880 MB)">3DGS 자동 분류(건물 · 도로 · 차량 · 나무 …)도 하기 — 처음 한 번 모델을 내려받습니다(약 880 MB)</span></label>
     <div class="hint" data-en="Drone photos/videos with GPS are placed at their real position on the map. With an NVIDIA graphics card, feature extraction and matching run on the GPU.">GPS 가 있는 드론 사진·영상은 결과가 지도 위 제자리에 붙습니다. NVIDIA 그래픽카드가 있으면 특징점 찾기·맞추기를 GPU 로 합니다.</div>
     <div class="row" style="margin-top:12px"><button class="accent grow" id="btnStart" data-en="Create 3DGS">3DGS 만들기</button><button class="danger" id="btnCancel" disabled data-en="Cancel">취소</button></div>
@@ -423,7 +424,7 @@ async function poll() {
           + `<span>${T("위치 맞춤", "Alignment")}</span><b>${r.mode === "gps" ? `GPS (${T("위도", "lat")} ${r.georef.lat.toFixed(5)}, ${T("경도", "lon")} ${r.georef.lon.toFixed(5)})` : T("바닥 수평만 (GPS 없음)", "levelled only (no GPS)")}</b>`;
         $("btnSpatial").disabled = !r.tiles;
         $("resHint").innerHTML = (r.tiles ? T("H-Spatial 지도에는 결과 폴더의 <b>tiles</b> 폴더를 지도 위로 끌어다 놓으면 제자리에 붙습니다.<br>", "Drop the <b>tiles</b> folder of the result onto the H-Spatial map to place it at its real position.<br>") : "")
-          + (r.mesh ? T("메시: <b>mesh</b> 폴더째 H-Spatial 지도로 끌어다 놓으면 제자리에 붙고, H-Space 에는 그 안의 model.glb 를 놓으면 됩니다.<br>", "Mesh: drop the <b>mesh</b> folder onto the H-Spatial map to place it at its real position, or drop its model.glb into H-Space.<br>") : "")
+          + (r.mesh ? T("메시(분석·충돌용 — 보여 주는 3D 모델로는 3DGS 를 쓰세요): <b>mesh</b> 폴더째 H-Spatial 지도로 끌어다 놓으면 제자리에 붙고, H-Space 에는 그 안의 model.glb 를 놓으면 됩니다.<br>", "Mesh (for analysis and collisions — use the 3DGS to show the model): drop the <b>mesh</b> folder onto the H-Spatial map to place it at its real position, or drop its model.glb into H-Space.<br>") : "")
           + T("'H-Space에서 보기'는 이 프로그램이 켜져 있는 동안 동작합니다. 크롬이 처음 한 번 '로컬 네트워크 기기 접근'을 물으면 허용해 주세요.", "‘View in H-Space’ works while this program is running. If Chrome asks once for ‘local network access’, please allow it.");
         $("result").classList.add("show");
         if (shownJob !== j.out) { shownJob = j.out; showResult("/result/model.ply", j.name); }   // 끝나면 오른쪽에 바로
