@@ -28,7 +28,7 @@ KEYS = ("pos", "rot", "lsc", "opa", "dc")      # rot = x y z w
 def _take(S: dict, idx) -> dict:
     out = {k: S[k][idx] for k in KEYS}
     out["sh"] = [b[idx] for b in S["sh"]]
-    for k in ("child", "nchild"):
+    for k in ("child", "nchild", "src"):
         if k in S:
             out[k] = S[k][idx]
     return out
@@ -37,8 +37,8 @@ def _take(S: dict, idx) -> dict:
 def _concat(parts: list[dict]) -> dict:
     out = {k: np.concatenate([p[k] for p in parts]) for k in KEYS}
     out["sh"] = [np.concatenate([p["sh"][l] for p in parts]) for l in range(len(parts[0]["sh"]))]
-    for k in ("child", "nchild"):
-        if k in parts[0]:
+    for k in ("child", "nchild", "src"):
+        if all(k in p for p in parts):
             out[k] = np.concatenate([p[k] for p in parts])
     return out
 
@@ -142,7 +142,7 @@ def build_lod(S: dict, leaf_max: int = 300_000, log=None) -> dict:
     반환 dict(levels=[L0, L1, …], tiles=[단계별 타일 범위 목록], depth=D)
       tiles[k] = k 단계에서 타일마다의 [시작, 끝) — 타일 깊이 D−k, 왼쪽→오른쪽 순서(0 = 잎 타일들, D = 뿌리 하나).
       D 보다 위 단계(RAD 용)는 뿌리 하나까지 계속 반으로 합침."""
-    S = {k: S[k] for k in KEYS} | {"sh": S["sh"]}
+    S = {k: S[k] for k in KEYS} | {"sh": S["sh"]} | ({"src": S["src"]} if "src" in S else {})
     n = len(S["pos"])
     D = max(0, math.ceil(math.log2(max(n, 1) / leaf_max))) if n > leaf_max else 0
     # 균형 이진 나누기: 범위의 1–99% 폭이 가장 넓은 축을 개수 가운데에서
@@ -190,6 +190,53 @@ def build_lod(S: dict, leaf_max: int = 300_000, log=None) -> dict:
             cur = merged
         k += 1
     return dict(levels=levels, tiles=tiles, depth=D)
+
+
+# ---------------------------------------------------------------- 분류(segments)를 잎 순서로
+# 잎 순서 = levels[0] = 지도용 tiles 의 잎 타일을 경로 순(t…0, t…1)으로 이어 붙인 것 = model.rad 의 마지막 단계.
+# export 가 '잎 자리 → model.ply 번호'(int32)를 결과 폴더 lod_order.bin 에 남기고, 분류가 있으면 그 순서로 옮겨 씀
+# (segments.json 'lod' 필드 — harangdrone.segments/1 의 선택 필드, 웹과 합의 2026-12-17). 위 단계(합친 가우시안)는 분류 없음.
+LOD_ORDER = "lod_order.bin"
+
+
+def save_lod_order(result: Path, lod: dict):
+    """build_lod 결과의 잎 순서를 남김(load_splats 가 src 를 줬을 때만) → 분류가 있으면 바로 옮김."""
+    src = lod["levels"][0].get("src")
+    if src is None:
+        return
+    np.asarray(src, np.int32).tofile(Path(result) / LOD_ORDER)
+    segments_to_lod(result)
+
+
+def segments_to_lod(result: Path) -> bool:
+    """segments.bin(model.ply 순서) → segments_lod.bin · segments_lod_conf.bin(잎 순서) + segments.json 'lod'.
+    분류나 잎 순서가 없거나 맞지 않으면 lod 필드를 지움. 분류 끝·export 다시 돌 때 같이 부름."""
+    result = Path(result)
+    meta_p, order_p = result / "segments.json", result / LOD_ORDER
+    if not meta_p.is_file():
+        return False
+    meta = json.loads(meta_p.read_text(encoding="utf-8"))
+    ok = False
+    if order_p.is_file():
+        order = np.fromfile(order_p, np.int32)
+        seg = np.fromfile(result / meta.get("data", "segments.bin"), np.uint8)
+        conf_p = result / meta.get("confidence", "segments_conf.bin")
+        conf = np.fromfile(conf_p, np.uint8) if conf_p.is_file() else None
+        if len(seg) == meta.get("count") and len(order) and int(order.min()) >= 0 and int(order.max()) < len(seg) \
+                and (conf is None or len(conf) == len(seg)):
+            seg[order].tofile(result / "segments_lod.bin")
+            lod = dict(data="segments_lod.bin", count=int(len(order)), order="leaves")
+            if conf is not None:
+                conf[order].tofile(result / "segments_lod_conf.bin")
+                lod = dict(data="segments_lod.bin", confidence="segments_lod_conf.bin", count=int(len(order)), order="leaves")
+            meta["lod"] = lod
+            ok = True
+    if not ok:
+        meta.pop("lod", None)
+        for f in ("segments_lod.bin", "segments_lod_conf.bin"):
+            (result / f).unlink(missing_ok=True)
+    meta_p.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    return ok
 
 
 # ---------------------------------------------------------------- RAD 쓰기

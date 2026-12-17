@@ -523,6 +523,9 @@ def segment(result: Path, sparse: Path, images: Path, mdir: Path, log=print, ski
                 runtime=lab_of.used if lab_of else None, cpuHint=bool(lab_of and lab_of.cpu_hint), seconds=dict(labels=round(t2), vote=round(tv)),
                 createdAt=time.strftime("%Y-%m-%dT%H:%M:%S"))
     (result / "segments.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    from hd_lod import segments_to_lod
+    if segments_to_lod(result):          # tiles · model.rad 잎 순서판(segments_lod.bin) — export 가 남긴 lod_order.bin 으로
+        meta = json.loads((result / "segments.json").read_text(encoding="utf-8"))
     log(f"done in {time.time() - t0:.0f}s")
     return meta
 

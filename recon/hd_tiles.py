@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from hd_align import ecef2enu_mat, geo2ecef
-from hd_lod import build_lod, lod_to_rad
+from hd_lod import build_lod, lod_to_rad, save_lod_order
 from hd_ply import big_mask, crop_mask, read_ply, sh_rotation
 
 FLIP_X = np.diag([1.0, -1.0, -1.0])
@@ -93,7 +93,7 @@ def load_splats(ply: Path, max_sh: int = 3, min_opacity: float = 0.0, max_dist: 
             R = np.stack([D[:, [ix[rest[ch * K + o + k]] for k in range(w)]] for ch in range(3)], 2).astype(np.float64)
             sh.append(np.einsum("ij,njc->nic", Ms[l], R).astype(np.float32))
             o += w
-    return dict(pos=pos, rot=rot, lsc=lsc, opa=opa, dc=dc, sh=sh, deg=deg)
+    return dict(pos=pos, rot=rot, lsc=lsc, opa=opa, dc=dc, sh=sh, deg=deg, src=np.nonzero(keep)[0])   # src = model.ply 번호
 
 
 def write_glb(glb: Path, S: dict, idx: np.ndarray | None = None) -> int:
@@ -397,6 +397,7 @@ def export(ply: Path, align_json: Path, out: Path, name: str = "3DGS", max_sh: i
         if log:
             log(f"   RAD {rad.name}: {r['count']:,} ({r['bytes'] / 1e6:.0f} MB)")
     write_tileset(out, root, info, align, name)
+    save_lod_order(out.parent, lod)          # 분류를 tiles · model.rad 순서로 붙이기 위한 잎 순서
     return info
 
 
@@ -405,6 +406,7 @@ def export_rad(ply: Path, rad: Path, max_sh: int = 3, leaf_max: int = 300_000, n
     S = load_splats(ply, max_sh=max_sh)
     lod = build_lod(S, leaf_max=leaf_max)
     r = lod_to_rad(lod, rad, to_ply_frame, comment=f"H-Spatial Studio · {name} · PLY axes (x=east, y=down, z=north)")
+    save_lod_order(Path(rad).parent, lod)
     return dict(path=str(rad), count=r["count"], bytes=r["bytes"])
 
 
