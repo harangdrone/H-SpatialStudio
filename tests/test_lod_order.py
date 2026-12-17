@@ -68,6 +68,7 @@ class TileClasses(unittest.TestCase):
         walk(D, 0, "")
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
+            (d / "tiles").mkdir()
             seg = rng.integers(0, 7, 3000).astype(np.uint8); conf = rng.integers(1, 256, 3000).astype(np.uint8)
             seg.tofile(d / "segments.bin"); conf.tofile(d / "segments_conf.bin")
             (d / "segments.json").write_text(json.dumps(dict(count=3000, data="segments.bin", confidence="segments_conf.bin")))
@@ -96,10 +97,24 @@ class TileClasses(unittest.TestCase):
                 if cl:
                     w[cl] = w.get(cl, 0) + float(np.clip(L0["opa"][q], 1e-6, .9999) * hd_lod._area(L0["lsc"][q:q + 1])[0]) * conf[src0[q]] / 255
             self.assertEqual(int(ts[s0 + i]), max(w, key=w.get) if w else 0)
+            # tiles/ carries its own copy: same fields, model.ply-order paths point one folder up
+            tm = json.loads((d / "tiles" / "segments.json").read_text())
+            self.assertEqual(tm["tiles"], meta["tiles"])
+            self.assertEqual(tm["lod"], meta["lod"])
+            self.assertEqual((tm["data"], tm["confidence"]), ("../segments.bin", "../segments_conf.bin"))
+            for f in hd_lod.TILES_SEG:
+                self.assertEqual((d / "tiles" / f).read_bytes(), (d / f).read_bytes())
             # export without tiles (RAD only) drops the field
             hd_lod.save_lod_order(d, lod, None)
             self.assertNotIn("tiles", json.loads((d / "segments.json").read_text()))
             self.assertFalse((d / "segments_tiles.bin").exists())
+            self.assertFalse((d / "tiles" / "segments_tiles.bin").exists())
+            self.assertNotIn("tiles", json.loads((d / "tiles" / "segments.json").read_text()))
+            # classification gone → no copy left in tiles/
+            (d / "segments.json").write_text(json.dumps(dict(count=1, data="segments.bin")))
+            hd_lod.segments_to_lod(d)
+            self.assertFalse((d / "tiles" / "segments.json").exists())
+            self.assertFalse((d / "tiles" / "segments_lod.bin").exists())
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import math
 import struct
 import zlib
@@ -295,7 +296,34 @@ def segments_to_lod(result: Path) -> bool:
         for f in ("segments_tiles.bin", "segments_tiles_conf.bin"):
             (result / f).unlink(missing_ok=True)
     meta_p.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    _tiles_copy(result, meta)
     return ok
+
+
+TILES_SEG = ("segments_lod.bin", "segments_lod_conf.bin", "segments_tiles.bin", "segments_tiles_conf.bin")
+
+
+def _tiles_copy(result: Path, meta: dict):
+    """tiles/ 안에도 분류 묶음(segments.json + lod·tiles 파일) — tiles 폴더만 옮겨도 분류가 따라가게(2026-12-18).
+    파일 경로는 그 segments.json 이 있는 폴더 기준: lod·tiles 는 같은 폴더, model.ply 순서판(data)은 '../'.
+    lod·tiles 가 없으면 tiles/ 안 사본을 지움."""
+    tdir = Path(result) / "tiles"
+    if not tdir.is_dir():
+        return
+    if "lod" not in meta and "tiles" not in meta:
+        for f in TILES_SEG + ("segments.json",):
+            (tdir / f).unlink(missing_ok=True)
+        return
+    m = dict(meta)
+    for k in ("source", "data", "confidence"):
+        if isinstance(m.get(k), str):
+            m[k] = "../" + m[k]
+    for f in TILES_SEG:
+        if (Path(result) / f).is_file():
+            shutil.copyfile(Path(result) / f, tdir / f)
+        else:
+            (tdir / f).unlink(missing_ok=True)
+    (tdir / "segments.json").write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 # ---------------------------------------------------------------- RAD 쓰기
