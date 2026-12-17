@@ -82,11 +82,14 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
     if ext:                    # 확장(hs_ext 패키지)이 든 폴더를 함께 — 없으면 지금 빌드 그대로
         if not (ext / "hs_ext" / "__init__.py").is_file():
             raise SystemExit(f"--with: {ext} 에 hs_ext 패키지가 없습니다")
-        cmd[-1:-1] = ["--paths", str(ext), "--collect-all", "hs_ext"]
+        i = cmd.index(str(HERE / "studio.py"))
+        cmd[i:i] = ["--paths", str(ext), "--hidden-import", "hs_ext", "--collect-all", "hs_ext"]
     print(" ".join(cmd))
     # NVIDIA DLL 은 넣지 않음(사용자 PC 에 깐 CUDA 12 · cuDNN 9 를 씀) — 빌드 PC 에 CUDA 가 깔려 있으면 PyInstaller 가
     # onnxruntime_providers_cuda.dll 의 의존 DLL 을 PATH 에서 집어 옴(12-17 윈도 시험: 앱 600 → 1,610 MB). PATH 에서 빼고, 남으면 지움.
     env = dict(os.environ)
+    if ext:                    # PyInstaller 가 분석할 때 hs_ext 를 찾을 수 있게(--collect-all 은 빌드 파이썬에서 import 함)
+        env["PYTHONPATH"] = os.pathsep.join(p for p in (str(ext), env.get("PYTHONPATH", "")) if p)
     if IS_WIN:
         env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep) if p and not NVIDIA_DIR.search(p))
     subprocess.check_call(cmd, env=env)
