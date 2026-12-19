@@ -116,6 +116,29 @@ class TileClasses(unittest.TestCase):
             self.assertFalse((d / "tiles" / "segments.json").exists())
             self.assertFalse((d / "tiles" / "segments_lod.bin").exists())
 
+    def test_segments_folder(self):
+        """New layout: classification files live in segments/; tiles/ copy points at ../segments/ and ../model.ply."""
+        rng = np.random.default_rng(3)
+        full = splats(2000, rng)
+        S = {k: full[k] for k in hd_lod.KEYS} | {"sh": full["sh"], "src": np.arange(2000)}
+        lod = hd_lod.build_lod(S, leaf_max=400)
+        content = [(f"t{j}.glb", 0, lo, hi) for j, (lo, hi) in enumerate(lod["tiles"][0])]
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "tiles").mkdir(); sd = d / "segments"; sd.mkdir()
+            seg = rng.integers(0, 7, 2000).astype(np.uint8)
+            seg.tofile(sd / "segments.bin")
+            (sd / "segments.json").write_text(json.dumps(dict(count=2000, source="../model.ply", data="segments.bin")))
+            hd_lod.save_lod_order(d, lod, content)
+            self.assertEqual(hd_lod.seg_meta_path(d), sd / "segments.json")
+            meta = json.loads((sd / "segments.json").read_text())
+            self.assertEqual(meta["lod"]["data"], "segments_lod.bin")
+            self.assertTrue((sd / "segments_lod.bin").is_file() and (sd / "segments_tiles.bin").is_file())
+            self.assertFalse(any(d.glob("segments*.bin")) or (d / "segments.json").exists())
+            tm = json.loads((d / "tiles" / "segments.json").read_text())
+            self.assertEqual((tm["source"], tm["data"]), ("../model.ply", "../segments/segments.bin"))
+            self.assertEqual((d / "tiles" / "segments_lod.bin").read_bytes(), (sd / "segments_lod.bin").read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()

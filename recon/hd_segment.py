@@ -471,7 +471,7 @@ def held_out(views, every: int):
 
 def segment(result: Path, sparse: Path, images: Path, mdir: Path, log=print, skip=(), masks_dir: Path | None = None,
             frac=lambda f: None, check=lambda: None, holdout: int = 0, provider: str = "auto"):
-    """결과 폴더(model.ply · align.json)에 segments.bin · segments_conf.bin · segments.json 을 씀.
+    """결과 폴더(model.ply · align.json)의 segments/ 에 segments.bin · segments_conf.bin · segments.json 을 씀.
     holdout=N(시험용): 이름 순 N장마다 1장(held_out)을 투표에서 빼 둠 — 그 사진으로 채점."""
     from PIL import Image
     t0 = time.time()
@@ -514,18 +514,24 @@ def segment(result: Path, sparse: Path, images: Path, mdir: Path, log=print, ski
     tot = vote[:, 1:].sum(1)
     seg = np.where(tot > 0, vote[:, 1:].argmax(1) + 1, 0).astype(np.uint8)
     conf = np.where(tot > 0, np.round(vote[:, 1:].max(1) / np.maximum(tot, 1e-12) * 255), 0).astype(np.uint8)
-    seg.tofile(result / "segments.bin"); conf.tofile(result / "segments_conf.bin")
+    from hd_lod import SEG_DIR
+    sd = result / SEG_DIR
+    sd.mkdir(exist_ok=True)
+    for f in ("segments.json", "segments.bin", "segments_conf.bin", "segments_lod.bin", "segments_lod_conf.bin",
+              "segments_tiles.bin", "segments_tiles_conf.bin"):
+        (result / f).unlink(missing_ok=True)           # 옛 배치(결과 폴더 맨 위)를 다시 돌린 경우
+    seg.tofile(sd / "segments.bin"); conf.tofile(sd / "segments_conf.bin")
     counts = {int(c): int(x) for c, x in zip(*np.unique(seg, return_counts=True))}
-    meta = dict(format=FORMAT, count=n, source="model.ply", data="segments.bin", confidence="segments_conf.bin",
+    meta = dict(format=FORMAT, count=n, source="../model.ply", data="segments.bin", confidence="segments_conf.bin",
                 classes=[dict(id=0, name="미분류", nameEn="Unclassified", color=[60, 60, 60])] +
                         [dict(id=c[0], name=c[1], nameEn=c[2], color=list(c[3])) for c in CLASSES],
                 counts=counts, models=MODELS, views=len(views), heldOut=sorted(skip),
                 runtime=lab_of.used if lab_of else None, cpuHint=bool(lab_of and lab_of.cpu_hint), seconds=dict(labels=round(t2), vote=round(tv)),
                 createdAt=time.strftime("%Y-%m-%dT%H:%M:%S"))
-    (result / "segments.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    (sd / "segments.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     from hd_lod import segments_to_lod
     if segments_to_lod(result):          # tiles · model.rad 잎 순서판(segments_lod.bin) — export 가 남긴 lod_order.bin 으로
-        meta = json.loads((result / "segments.json").read_text(encoding="utf-8"))
+        meta = json.loads((sd / "segments.json").read_text(encoding="utf-8"))
     log(f"done in {time.time() - t0:.0f}s")
     return meta
 
@@ -535,7 +541,9 @@ def colour_ply(result: Path, out: Path | None = None):
     밝기 변화(SH 1차 이상)는 0 으로, 위치·크기·불투명도는 그대로."""
     from hd_ply import write_ply
     props, D, comments = read_ply(result / "model.ply")
-    seg = np.fromfile(result / "segments.bin", np.uint8)
+    from hd_lod import seg_meta_path
+    mp = seg_meta_path(result)
+    seg = np.fromfile(mp.parent / json.loads(mp.read_text(encoding="utf-8")).get("data", "segments.bin"), np.uint8)
     if len(seg) != len(D):
         raise ValueError("segments.bin does not match model.ply")
     col = np.zeros((NC, 3), np.float32); col[0] = (60, 60, 60)

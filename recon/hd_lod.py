@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import math
 import struct
@@ -198,7 +199,15 @@ def build_lod(S: dict, leaf_max: int = 300_000, log=None) -> dict:
 # export 가 '잎 자리 → model.ply 번호'(int32)를 결과 폴더 lod_order.bin 에 남기고, 분류가 있으면 그 순서로 옮겨 씀
 # (segments.json 'lod' 필드 — harangdrone.segments/1 의 선택 필드, 웹과 합의 2026-12-17). 위 단계(합친 가우시안)는 분류 없음.
 LOD_ORDER = "lod_order.bin"
-LOD_TREE = "lod_tree.npz"       # 지도용 tiles 의 위 단계까지: 단계별 child·nchild, 잎 무게, 타일 내용 목록(uri, 단계, 시작, 끝)
+LOD_TREE = "lod_tree.npz"
+SEG_DIR = "segments"            # 분류 파일은 결과 폴더의 segments/ 안에 모음(2026-12-19 대표 요청). 옛 결과(맨 위)도 읽음
+
+
+def seg_meta_path(result: Path) -> Path:
+    """분류 segments.json 자리: segments/segments.json(새) › 결과 폴더 맨 위(옛 결과). 둘 다 없으면 새 자리."""
+    new = Path(result) / SEG_DIR / "segments.json"
+    old = Path(result) / "segments.json"
+    return old if (not new.is_file() and old.is_file()) else new       # 지도용 tiles 의 위 단계까지: 단계별 child·nchild, 잎 무게, 타일 내용 목록(uri, 단계, 시작, 끝)
 
 
 def save_lod_order(result: Path, lod: dict, content: list | None = None):
@@ -247,29 +256,30 @@ def segments_to_lod(result: Path) -> bool:
     """segments.bin(model.ply 순서) → segments_lod.bin · segments_lod_conf.bin(잎 순서) + segments.json 'lod'.
     분류나 잎 순서가 없거나 맞지 않으면 lod 필드를 지움. 분류 끝·export 다시 돌 때 같이 부름."""
     result = Path(result)
-    meta_p, order_p = result / "segments.json", result / LOD_ORDER
+    meta_p, order_p = seg_meta_path(result), result / LOD_ORDER
     if not meta_p.is_file():
         return False
+    sd = meta_p.parent                                           # 분류 파일 폴더(segments/ 또는 옛 결과의 맨 위)
     meta = json.loads(meta_p.read_text(encoding="utf-8"))
     ok = False
     if order_p.is_file():
         order = np.fromfile(order_p, np.int32)
-        seg = np.fromfile(result / meta.get("data", "segments.bin"), np.uint8)
-        conf_p = result / meta.get("confidence", "segments_conf.bin")
+        seg = np.fromfile(sd / meta.get("data", "segments.bin"), np.uint8)
+        conf_p = sd / meta.get("confidence", "segments_conf.bin")
         conf = np.fromfile(conf_p, np.uint8) if conf_p.is_file() else None
         if len(seg) == meta.get("count") and len(order) and int(order.min()) >= 0 and int(order.max()) < len(seg) \
                 and (conf is None or len(conf) == len(seg)):
-            seg[order].tofile(result / "segments_lod.bin")
+            seg[order].tofile(sd / "segments_lod.bin")
             lod = dict(data="segments_lod.bin", count=int(len(order)), order="leaves")
             if conf is not None:
-                conf[order].tofile(result / "segments_lod_conf.bin")
+                conf[order].tofile(sd / "segments_lod_conf.bin")
                 lod = dict(data="segments_lod.bin", confidence="segments_lod_conf.bin", count=int(len(order)), order="leaves")
             meta["lod"] = lod
             ok = True
     if not ok:
         meta.pop("lod", None)
         for f in ("segments_lod.bin", "segments_lod_conf.bin"):
-            (result / f).unlink(missing_ok=True)
+            (sd / f).unlink(missing_ok=True)
     # 지도용 tiles: 모든 타일 내용(위 단계 포함) 순서 — segments.json 'tiles' (웹과 합의 2026-12-17)
     tok = False
     tree_p = result / LOD_TREE
@@ -283,10 +293,10 @@ def segments_to_lod(result: Path) -> bool:
                     parts.append(segs[k][lo:hi])
                     if confs[k] is not None:
                         cparts.append(confs[k][lo:hi])
-                np.concatenate(parts).tofile(result / "segments_tiles.bin")
+                np.concatenate(parts).tofile(sd / "segments_tiles.bin")
                 tiles = dict(data="segments_tiles.bin", order="tile-content", count=start, index=index)
                 if conf is not None:
-                    np.concatenate(cparts).tofile(result / "segments_tiles_conf.bin")
+                    np.concatenate(cparts).tofile(sd / "segments_tiles_conf.bin")
                     tiles = dict(data="segments_tiles.bin", confidence="segments_tiles_conf.bin", order="tile-content",
                                  count=start, index=index)
                 meta["tiles"] = tiles
@@ -294,18 +304,18 @@ def segments_to_lod(result: Path) -> bool:
     if not tok:
         meta.pop("tiles", None)
         for f in ("segments_tiles.bin", "segments_tiles_conf.bin"):
-            (result / f).unlink(missing_ok=True)
+            (sd / f).unlink(missing_ok=True)
     meta_p.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-    _tiles_copy(result, meta)
+    _tiles_copy(result, meta, sd)
     return ok
 
 
 TILES_SEG = ("segments_lod.bin", "segments_lod_conf.bin", "segments_tiles.bin", "segments_tiles_conf.bin")
 
 
-def _tiles_copy(result: Path, meta: dict):
+def _tiles_copy(result: Path, meta: dict, sd: Path | None = None):
     """tiles/ 안에도 분류 묶음(segments.json + lod·tiles 파일) — tiles 폴더만 옮겨도 분류가 따라가게(2026-12-18).
-    파일 경로는 그 segments.json 이 있는 폴더 기준: lod·tiles 는 같은 폴더, model.ply 순서판(data)은 '../'.
+    파일 경로는 그 segments.json 이 있는 폴더 기준: lod·tiles 는 같은 폴더, model.ply 순서판(data)은 '../segments/…'(옛 결과 '../…').
     lod·tiles 가 없으면 tiles/ 안 사본을 지움."""
     tdir = Path(result) / "tiles"
     if not tdir.is_dir():
@@ -314,13 +324,14 @@ def _tiles_copy(result: Path, meta: dict):
         for f in TILES_SEG + ("segments.json",):
             (tdir / f).unlink(missing_ok=True)
         return
+    sd = Path(sd or Path(result))
     m = dict(meta)
     for k in ("source", "data", "confidence"):
         if isinstance(m.get(k), str):
-            m[k] = "../" + m[k]
+            m[k] = os.path.relpath(sd / m[k], tdir).replace(os.sep, "/")
     for f in TILES_SEG:
-        if (Path(result) / f).is_file():
-            shutil.copyfile(Path(result) / f, tdir / f)
+        if (sd / f).is_file():
+            shutil.copyfile(sd / f, tdir / f)
         else:
             (tdir / f).unlink(missing_ok=True)
     (tdir / "segments.json").write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")

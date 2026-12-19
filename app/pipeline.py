@@ -1071,7 +1071,7 @@ class Job:
         return str(dst / "model.glb")
 
     def _segment(self, sparse: Path, images: Path) -> str:
-        """사진마다 2D 분류(검출기 + SAM 2.1, ONNX Runtime) → 가우시안마다 표 → 결과 폴더 segments.json · segments.bin · segments_conf.bin.
+        """사진마다 2D 분류(검출기 + SAM 2.1, ONNX Runtime) → 가우시안마다 표 → 결과 폴더 segments/ 안 segments.json · segments.bin · segments_conf.bin.
         모델은 처음 한 번 채움(engines/seg) — packages 폴더(netcfg)에 있으면 복사, 없으면 내려받음(오프라인이면 안 받음).
         HD_SEG_MODELS 폴더가 있으면 그것을 씀."""
         import os
@@ -1101,7 +1101,7 @@ class Job:
 
         segment(self.out, sparse, images, mdir, log=slog, frac=frac, check=check,
                 holdout=int(os.environ.get("HD_SEG_HOLDOUT") or 0), provider=os.environ.get("HD_SEG_PROVIDER") or "auto")
-        return str(self.out / "segments.json")
+        return str(self.out / "segments" / "segments.json")
 
     def _cleanup(self):
         """끝까지 성공했을 때만 중간 파일(사진 사본·왜곡 보정 사진·특징점 DB·학습 저장)을 지움 — 결과 폴더가 원본 사진의 몇 배로
