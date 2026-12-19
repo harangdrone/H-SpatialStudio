@@ -78,7 +78,7 @@ import media  # noqa: E402
 from hd_i18n import lang, tr  # noqa: E402
 from pipeline import PRESETS, STEPS, Job  # noqa: E402
 
-VERSION = "0.6.3"
+VERSION = "0.6.4"
 UI = engines.app_dir() / "ui"
 if not UI.is_dir():
     UI = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "ui"
