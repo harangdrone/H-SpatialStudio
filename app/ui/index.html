@@ -57,7 +57,7 @@ details>summary svg{width:14px;height:14px;transition:transform .15s}details[ope
 .now{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:17px;font-weight:700}.now em{font-style:normal;color:var(--ac)}
 .steps{list-style:none;margin:18px 0 8px;padding:0}.steps li{display:flex;align-items:center;gap:8px;color:var(--t3);padding:6px 0}
 .steps li::before{content:"";width:8px;height:8px;margin:0 3px;border-radius:50%;border:1.5px solid var(--t3)}.steps li.run{color:var(--t1);font-weight:600}.steps li.run::before{background:var(--fill);border-color:var(--fill)}
-.steps li.ok{color:var(--t2)}.steps li.ok::before{background:var(--t3)}.steps em{font-style:normal;font-size:12px;margin-left:auto;font-variant-numeric:tabular-nums}
+.steps li.ok{color:var(--t2)}.steps li.ok::before{background:var(--t3)}.steps small{color:var(--t3);font-weight:400;font-size:12px}.steps em{font-style:normal;font-size:12px;margin-left:auto;font-variant-numeric:tabular-nums}
 .log{height:200px;overflow:auto;background:var(--log);border:1px solid var(--line);border-radius:8px;padding:8px;font:11px/1.55 ui-monospace,Menlo,Consolas,monospace;color:var(--t2);white-space:pre-wrap;word-break:break-all}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 16px}.chip{padding:3px 9px;border-radius:999px;background:var(--bg3);color:var(--t1);font-size:12px}
 .go{display:grid;grid-template-columns:1fr 1fr;gap:8px}.go .big{grid-column:1/-1}.go+.hint,#goNote{margin-top:10px}
@@ -251,6 +251,10 @@ document.querySelectorAll(".langsw button").forEach(b => {
 });
 const PRESET_EN = { fast: "Fast", normal: "Normal", high: "High" };
 const PRESET_USE = { fast: T("미리 확인", "Quick check"), normal: T("권장", "Recommended"), high: T("세밀 · 오래 걸림", "Finest · slow") };
+// 화면에는 여섯 단계로 묶어 보임(처리 단계는 그대로 — 지금 하는 일은 묶음 옆 작은 글자와 자세한 기록에)
+const GROUPS = [["prep", T("사진 · 영상 준비", "Prepare photos & videos"), ["prep"]], ["pose", T("촬영 위치 계산", "Camera positions"), ["features", "match", "mapper", "undistort"]],
+  ["train", T("3DGS 학습", "3DGS training"), ["train"]], ["finish", T("방향 · 지도 위치 맞춤", "Align & map position"), ["finish"]], ["mesh", T("분석용 메시", "Mesh for analysis"), ["mesh"]], ["segment", T("자동 분류", "Auto classification"), ["segment"]]];
+const groupOf = (k) => GROUPS.find(g => g[2].includes(k));
 const STEP_EN = { prep: "Prepare", features: "Features", match: "Matching", mapper: "Camera poses", undistort: "Undistort", train: "3DGS training", finish: "Align & map", mesh: "Mesh & texture", segment: "Auto classification" };
 const api = (p, body) => fetch(p, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}).then(r => r.json());
 let since = 0, steps = [], presets = {}, job = null, inputs = [], shownJob = null, result = null, engines = null, enough = false;
@@ -269,7 +273,7 @@ async function init() {
   $("presets").innerHTML = Object.entries(presets).map(([k, p]) => `<label><input type="radio" name="preset" value="${k}" ${k === "normal" ? "checked" : ""}><b>${p.label}</b><small>${PRESET_USE[k] || ""}</small></label>`).join("");
   $("qPre").innerHTML = Object.values(presets).map(p => `<b>${p.label}</b> ` + T(`${p.max_size ? "사진 긴 변 " + p.max_size + "px" : "사진 원본 크기"} · 학습 ${p.steps.toLocaleString()}회 · 가우시안 ${p.splats ? "최대 " + count(p.splats) + " 개" : "제한 없음"} · 영상 1개에서 약 ${p.frames}장`,
     `${p.max_size ? "photos resized to " + p.max_size + "px" : "original photo size"} · ${p.steps.toLocaleString()} training steps · ${p.splats ? "up to " + count(p.splats) : "no limit on"} Gaussians · about ${p.frames} frames per video`)).join("<br>");
-  $("steps").innerHTML = steps.map(([k, t]) => `<li data-k="${k}"><span>${t}</span><em></em></li>`).join("");
+  $("steps").innerHTML = GROUPS.map(([k, t]) => `<li data-k="${k}"><span>${t}</span><small></small><em></em></li>`).join("");
   version = s.version;
   let keep = null;
   try { keep = JSON.parse(sessionStorage.getItem("hdKeep") || "null"); sessionStorage.removeItem("hdKeep"); } catch (e) {}
@@ -515,14 +519,15 @@ async function poll() {
       since = j.next;
       const run = j.state === "running", cur = steps.find(x => x[0] === j.step);
       $("runName").textContent = j.name || ""; $("bar").style.width = (j.progress * 100).toFixed(1) + "%"; $("stPct").textContent = run ? (j.progress * 100).toFixed(0) + "%" : "";
-      $("stTitle").innerHTML = run ? (cur ? cur[1] : T("준비", "Starting")) : j.state === "done" ? T("완료", "Done") : j.state === "failed" ? `<span class="err">${T("만들지 못했습니다", "Could not finish")}</span>` : T("취소했습니다", "Cancelled");
+      $("stTitle").innerHTML = run ? (cur ? groupOf(cur[0])[1] : T("준비", "Starting")) : j.state === "done" ? T("완료", "Done") : j.state === "failed" ? `<span class="err">${T("만들지 못했습니다", "Could not finish")}</span>` : T("취소했습니다", "Cancelled");
       const eta = run && j.progress > 0.04 ? ` · ${T("약", "about")} ${fmt(j.elapsed * (1 - j.progress) / j.progress)}${T(" 남음", " left")}` : "";
       $("stTime").innerHTML = j.state === "failed" ? `<span class="err">${esc(j.error)}</span>` : j.elapsed ? `${fmt(j.elapsed)} ${T("지남", "elapsed")}${eta}` : "";
       document.querySelectorAll("#steps li").forEach(li => {
-        const k = li.dataset.k, done = j.done.includes(k);
+        const k = li.dataset.k, ks = GROUPS.find(g => g[0] === k)[2], n = ks.filter(x => j.done.includes(x)).length, done = n === ks.length, now = run && ks.includes(j.step) && !done;
         li.hidden = (k === "mesh" && !j.mesh) || (k === "segment" && !j.segment);
-        li.className = done ? "ok" : (k === j.step && run ? "run" : "");
-        li.querySelector("em").textContent = done ? fmt(j.timing[k] || 0) : (k === j.step && run ? Math.round(j.stepFrac * 100) + "%" : "");
+        li.className = done ? "ok" : now ? "run" : "";
+        li.querySelector("small").textContent = now && ks.length > 1 && cur ? cur[1] : "";
+        li.querySelector("em").textContent = done ? fmt(ks.reduce((a, x) => a + (j.timing[x] || 0), 0)) : now ? Math.round((n + j.stepFrac) / ks.length * 100) + "%" : "";
       });
       if (j.state === "failed" && lastState === "running") { $("logBox").open = true; $("log").scrollTop = $("log").scrollHeight; }
       if (j.state === "done" && shownJob !== j.out + j.elapsed && s.result && s.result.dir === j.out) { shownJob = j.out + j.elapsed; setView = "result"; showResult("/result/model.ply", s.result.name); }   // 끝나면 오른쪽에 바로
