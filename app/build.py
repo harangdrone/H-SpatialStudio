@@ -45,10 +45,10 @@ def version() -> str:
 
 
 def make_icons(build: Path):
-    """앱 아이콘(assets/icon-*.png) → .ico · .icns. 작은 크기는 따로 그린 그림을 씀."""
+    """앱 아이콘(assets/icon-*.png) → .ico · .icns. 16 px 만 작은 크기용 그림."""
     from PIL import Image
     im = Image.open(ROOT / "assets" / "icon-1024.png").convert("RGBA")
-    small = [Image.open(ROOT / "assets" / f"icon-{n}.png").convert("RGBA") for n in (16, 32, 48)]
+    small = [Image.open(ROOT / "assets" / f"icon-{n}.png").convert("RGBA") for n in (16,)]
     ico, icns = build / "icon.ico", build / "icon.icns"
     im.save(ico, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)], append_images=small)
     mac = Image.new("RGBA", (1024, 1024))                      # 맥 아이콘 틀: 1024 안에 824 (둘레 여백)
