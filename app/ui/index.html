@@ -8,7 +8,10 @@
 <style>
 :root{--bg0:#050608;--bg1:#0c0e12;--bg2:rgba(255,255,255,.04);--bg3:rgba(255,255,255,.08);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
 --t1:#e8edf2;--t2:#a3adb8;--t3:#87919c;--ac:#22d3ee;--fill:#22d3ee;--on-fill:#031418;--acs:rgba(34,211,238,.12);--acl:rgba(34,211,238,.45);--danger:#f87171;--log:#020304;--scrim:rgba(5,6,8,.55);
---font:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",system-ui,sans-serif}
+--font:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",system-ui,sans-serif;color-scheme:dark}
+:root[data-theme=light]{--bg0:#eef1f4;--bg1:#fff;--bg2:rgba(15,23,42,.035);--bg3:rgba(15,23,42,.075);--line:rgba(15,23,42,.1);--line2:rgba(15,23,42,.18);
+--t1:#14181e;--t2:#47515d;--t3:#5b6570;--ac:#0e7490;--acs:rgba(14,116,144,.08);--acl:rgba(14,116,144,.45);--danger:#b92b16;--log:#f6f8f9;--scrim:rgba(15,23,42,.35);color-scheme:light}
+.brand .on-light,:root[data-theme=light] .brand .on-dark{display:none}:root[data-theme=light] .brand .on-light{display:block}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;height:100%;background:var(--bg0);color:var(--t1);font-family:var(--font);font-size:13px}
 body{display:flex;flex-direction:column;overflow:hidden}
 svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -19,7 +22,7 @@ button.danger{border-color:rgba(248,113,113,.5);color:var(--danger)}button.sm{pa
 button.link{border:0;background:none;padding:0;margin:0 0 14px;color:var(--t2);font-size:12px}button.link:hover{color:var(--t1)}
 button.icon{padding:0;width:32px;height:32px;border-color:transparent;background:transparent;color:var(--t2)}button.icon:hover,button.icon.on{background:var(--bg3);color:var(--t1)}
 header{flex:none;display:flex;align-items:center;gap:10px;height:52px;padding:0 14px 0 16px;border-bottom:1px solid var(--line);background:var(--bg1)}
-.brand{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:-.02em}.brand img{height:26px;display:block}.brand img.wm{height:14px;margin-left:2px}.brand span{color:var(--t2);font-weight:600;margin-left:4px;padding-left:10px;border-left:1px solid var(--line2);line-height:16px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:-.02em}.brand img{height:26px}.brand img.wm{height:14px;margin-left:2px}.brand span{color:var(--t2);font-weight:600;margin-left:4px;padding-left:10px;border-left:1px solid var(--line2);line-height:16px}
 .tools{margin-left:auto;display:flex;align-items:center;gap:6px}
 .langsw{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;margin-right:4px}.langsw button{border:0;border-radius:0;padding:4px 11px;font-size:12px;font-weight:700;background:transparent;color:var(--t3)}.langsw button.on{background:var(--bg3);color:var(--t1)}
 .app{flex:1;min-height:0;display:grid;grid-template-columns:380px 1fr}
@@ -41,7 +44,7 @@ select{background:var(--bg2);border:1px solid var(--line2);color:var(--t1);borde
 .drop{border:1.5px dashed var(--line2);border-radius:12px;padding:18px 12px;text-align:center;background:var(--bg2);transition:border-color .15s,background .15s}
 .drop .big{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;margin-bottom:12px}.drop .big svg{width:20px;height:20px;color:var(--ac)}
 .drop .row{justify-content:center}body.dragging .drop{border-color:var(--acl)}.drop.over{border-color:var(--ac);background:var(--acs)}
-.sel{margin-top:12px;font-size:12px;word-break:break-all;display:none}.sel.show{display:block}.sel small{color:var(--t3)}
+.sel{margin-top:12px;font-size:12px;overflow-wrap:anywhere;display:none}.sel.show{display:block}.sel small{color:var(--t3)}
 #photoInfo{margin-top:8px}#photoInfo.set{color:var(--t1)}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .seg label{border:1px solid var(--line2);border-radius:10px;padding:9px 10px;cursor:pointer;background:var(--bg2)}.seg input{position:absolute;opacity:0}
@@ -59,7 +62,7 @@ details>summary svg{width:14px;height:14px;transition:transform .15s}details[ope
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 16px}.chip{padding:3px 9px;border-radius:999px;background:var(--bg3);color:var(--t1);font-size:12px}
 .go{display:grid;grid-template-columns:1fr 1fr;gap:8px}.go .big{grid-column:1/-1}.go+.hint,#goNote{margin-top:10px}
 .note{padding:10px 12px;border-radius:9px;background:var(--acs);color:var(--t1);font-size:12px;line-height:1.6}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12px;color:var(--t3);word-break:break-all}.kv b{color:var(--t1);font-weight:500}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12px;color:var(--t3);overflow-wrap:anywhere}.kv b{color:var(--t1);font-weight:500}
 /* 오른쪽 3D */
 .pane{position:relative;min-width:0;min-height:0;background:var(--bg0)}.pane iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none}.pane.has iframe{display:block}.pane.has .empty{display:none}
 .empty{position:absolute;inset:0;overflow:auto;display:flex;padding:24px}.empty>div{margin:auto;width:min(460px,100%)}.empty .mid{text-align:center;color:var(--t2)}.empty .row{justify-content:center;margin-top:16px}
@@ -76,12 +79,14 @@ dialog{border:1px solid var(--line2);border-radius:14px;background:var(--bg1);co
 ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<script>try { if (localStorage.getItem("hd.theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}</script>
 </head>
 <body>
 <header>
-  <div class="brand"><img src="/symbol.svg" alt=""><img class="wm" src="/logo-on-dark.svg" alt="H-Spatial"><span>Studio</span></div>
+  <div class="brand"><img src="/symbol.svg" alt=""><img class="wm on-dark" src="/logo-on-dark.svg" alt="H-Spatial"><img class="wm on-light" src="/logo-on-light.svg" alt="H-Spatial"><span>Studio</span></div>
   <div class="tools">
     <span class="langsw" role="group" aria-label="Language"><button data-l="ko">KO</button><button data-l="en">EN</button></span>
+    <button class="icon" id="btnTheme" data-i="sun" title="밝은 · 어두운 화면" data-en-title="Light · dark"></button>
     <button class="icon" id="btnHelp" data-i="help" title="도움말" data-en-title="Help"></button>
     <button class="icon" id="btnSet" data-i="settings" title="설정" data-en-title="Settings"></button>
   </div>
@@ -188,6 +193,8 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
 <div class="toast" id="toast" role="status"></div>
 <script>
 const ICON = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
   folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
@@ -219,6 +226,14 @@ document.querySelectorAll(".q").forEach(b => {
   b.setAttribute("aria-label", T("설명", "Help")); b.setAttribute("aria-expanded", "false");
   b.onclick = () => { const h = $(b.dataset.q); h.hidden = !h.hidden; b.classList.toggle("on", !h.hidden); b.setAttribute("aria-expanded", String(!h.hidden)); };
 });
+function showTheme() { $("btnTheme").innerHTML = svg(document.documentElement.dataset.theme === "light" ? "moon" : "sun"); }
+$("btnTheme").onclick = () => {
+  const light = document.documentElement.dataset.theme !== "light";
+  if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem("hd.theme", light ? "light" : "dark"); } catch (e) {}
+  showTheme();
+};
+showTheme();
 $("btnHelp").onclick = () => $("dlgHelp").showModal();
 $("btnSet").onclick = () => { loadNet(); $("dlgSet").showModal(); };
 document.querySelectorAll("dialog").forEach(d => { d.querySelector("[data-close]").onclick = () => d.close(); d.onclick = (e) => { if (e.target === d) d.close(); }; });
@@ -302,7 +317,7 @@ function showResult(src, name) {
 function closeViewer() { $("viewerFrame").src = "about:blank"; $("pane").classList.remove("has"); viewerSrc = null; loadRecent(); }
 async function openResult(path, kind) {
   const r = await api("/api/open-result", path ? { path } : { kind });
-  if (r.ok) { showResult("/result/" + encodeURIComponent(r.file), r.name); setView = "result"; showCard(r.result); layout(); }
+  if (r.ok) { showResult("/result/" + encodeURIComponent(r.file), r.result ? r.result.name : r.name); setView = "result"; showCard(r.result); layout(); }
   else if (r.error) toast(r.error, 4000);
 }
 $("btnOpenDir").onclick = $("btnOpenDir2").onclick = () => openResult(null, "dir");
@@ -317,14 +332,14 @@ async function loadRecent() {
 addEventListener("message", (e) => { if (e.data && e.data.type === "hd-dragenter") document.body.classList.add("dragging"); });   // 뷰어 위로 바로 끌어온 경우 → 덮개를 띄워 놓는 곳을 이 화면으로
 
 // ── 결과 카드 ──
-let cardKey = "";
+let cardKey = "", cardDir = "";
 function showCard(r) {
   result = r;
   if (!r) return;
   const key = JSON.stringify([r, net]);
   if (key === cardKey) return;
-  if (cardKey && JSON.parse(cardKey)[0].dir !== r.dir) $("goNote").hidden = true;
-  cardKey = key;
+  if (cardDir !== r.dir + "/" + r.file) $("goNote").hidden = true;
+  cardKey = key; cardDir = r.dir + "/" + r.file;
   $("rName").textContent = r.name;
   $("rSub").textContent = [r.splats ? T(`가우시안 ${count(r.splats)} 개`, `${count(r.splats)} Gaussians`) : "", !r.studio ? "" : r.georef ? T("GPS 위치에 맞춤", "placed by GPS") : T("위치 정보 없음 (바닥만 수평)", "no position (levelled only)")].filter(Boolean).join(" · ");
   $("rChips").innerHTML = ["3DGS", r.tiles && T("지도용", "Map tiles"), r.mesh && T("분석용 메시", "Analysis mesh"), r.segments && T("자동 분류", "Classified")].filter(Boolean).map(x => `<span class="chip">${x}</span>`).join("");
@@ -338,7 +353,7 @@ function showCard(r) {
   const names = { platform: T("올리기", "Upload"), space: "Space", spatial: "Spatial" }, by = {};
   for (const k in why) if (why[k]) (by[why[k]] = by[why[k]] || []).push(names[k]);
   $("goWhy").innerHTML = Object.entries(by).map(([w, n]) => `${n.join(" · ")}: ${w}`).join("<br>");
-  $("kv").innerHTML = [[T("폴더", "Folder"), r.dir], ["3DGS", r.file], [T("지도용", "Map tiles"), r.tiles && "tiles/"], [T("메시", "Mesh"), r.mesh && "mesh/"], [T("자동 분류", "Classification"), r.segments && "segments/"],
+  $("kv").innerHTML = [[T("폴더", "Folder"), r.dir], ["3DGS", r.file],
     [T("위치", "Position"), r.georef && `${r.georef.lat.toFixed(5)}, ${r.georef.lon.toFixed(5)}`], [T("걸린 시간", "Time taken"), r.seconds && fmt(r.seconds)]].filter(x => x[1]).map(([a, b]) => `<span>${a}</span><b>${esc(b)}</b>`).join("");
 }
 document.querySelectorAll("[data-go]").forEach(b => b.onclick = async () => {
@@ -351,7 +366,7 @@ document.querySelectorAll("[data-go]").forEach(b => b.onclick = async () => {
       : (r.browser === "chromium" ? T("사파리에서는 열 수 없어 크롬(엣지)으로 열었습니다. ", "Opened in Chrome (or Edge), because Safari cannot read it. ") : T("브라우저에서 열었습니다. ", "Opened in your browser. "))
         + T("이 컴퓨터(로컬 네트워크)에 접근해도 되는지 물으면 '허용'을 누르고, 다 볼 때까지 Studio 를 켜 두세요.", "If it asks for access to this computer (local network), choose ‘Allow’, and keep Studio open while you use it.");
     $("goNote").hidden = false;
-  } finally { cardKey = cardKey && "[{}]"; showCard(result); }
+  } finally { cardKey = ""; showCard(result); }
 });
 $("btnFolder").onclick = () => result && api("/api/reveal", { path: result.studio ? result.dir : result.dir + "/" + result.file });
 
