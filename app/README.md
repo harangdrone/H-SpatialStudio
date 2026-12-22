@@ -18,8 +18,10 @@ Create **3DGS from photos, videos and 360° photos/videos** on your own computer
 3. Enter a site name, choose a quality (Fast · Normal · High quality) and click **Create 3DGS**.
 4. When it finishes, the result appears in the viewer on the right.
    - Viewer controls: W A S D move · Q E down/up · arrows look around · Shift faster · [ ] speed · R home view · mouse orbit/pan/zoom
-   - **View in H-Space**: more tools such as measuring and the drone simulator in H-Space on harangdrone.com (while the program is running)
-   - **H-Spatial map**: drop the `tiles` folder from the result folder onto the map to place it at its GPS position
+   - **Open in Space**: more tools such as measuring and the drone simulator, in 3D
+   - **Open in Spatial**: on the map at its GPS position (needs GPS)
+   - **Upload to platform**: into your H-Spatial platform library
+   - The page reads the result from this computer, so keep the program running. Allow access to this computer (local network) when the browser asks. Safari blocks this: use Chrome or Edge, or drop the result folder onto the page.
    - Result folder: `model.ply`, `tiles/`, `align.json`, `log.txt`, `timing.json` (time per step), `work/` (intermediate files)
 5. To open earlier results, **drop a result folder or a model.ply / .spz file** onto the viewer, or use "Open result folder" / "Open result file".
 
@@ -57,10 +59,10 @@ This is the same setting as Windows "Settings › System › Display › Graphic
 
 ## Offline use and local addresses
 
-The program connects out in two cases only: the first-run download of the engines (COLMAP, Brush) and the auto-classification models, and the "View in H-Space" / "H-Spatial" buttons, which open a web page in your browser. It sends no usage data and does not check for updates.
+The program connects out in two cases only: the first-run download of the engines (COLMAP, Brush) and the auto-classification models, and the "Open in Space", "Open in Spatial" and "Upload to platform" buttons, which open a web page in your browser. Each click gives that one page a one-time ticket for that one result (valid for 10 minutes, then while it is being read); without a ticket no web page can read anything from the program. It sends no usage data and does not check for updates.
 
-- **Without internet**: copy the engine archives and model files into a folder and choose **Install from folder** (or pick the folder under **Connections**). Files are verified with their SHA-256 when a hash is available. To prepare that folder on a computer with internet: `python app/build.py --packages <folder> --target win-cuda` (or `win-cpu`, `mac-arm64`).
-- **Offline switch**: under **Connections**, turn on **Offline** so the program never downloads; it reads only from the folder.
+- **Without internet**: copy the engine archives and model files into a folder and choose **Install from folder** (or pick the folder in **Settings**). Files are verified with their SHA-256 when a hash is available. To prepare that folder on a computer with internet: `python app/build.py --packages <folder> --target win-cuda` (or `win-cpu`, `mac-arm64`).
+- **Offline switch**: in **Settings**, turn on **Do not download anything** so the program never downloads; it reads only from the folder.
 - **Installer with everything inside**: `python app/build.py --engines --models --installer`.
-- **Local platform**: under **Connections**, change the H-Space and H-Spatial addresses (for example, a platform running on your own network). The buttons then open those addresses.
-- Environment variables override the screen settings: `HD_OFFLINE=1`, `HD_PACKAGES=<folder>`, `HD_H_SPACE_URL=<url>`, `HD_H_SPATIAL_URL=<url>`.
+- **Local platform**: in **Settings**, enter the platform address (for example `http://192.168.0.10:8787` on your own network). The three buttons then open there. The Space and Spatial pages can also be set separately.
+- Environment variables override the screen settings: `HD_OFFLINE=1`, `HD_PACKAGES=<folder>`, `HD_PLATFORM_URL=<url>`, `HD_H_SPACE_URL=<url>`, `HD_H_SPATIAL_URL=<url>`.

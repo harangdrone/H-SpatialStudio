@@ -3,9 +3,9 @@
 Create **3D Gaussian Splatting (3DGS)** scenes from **photos, videos, 360° photos/videos and raw 360 camera footage** on your own computer.
 H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Your files never leave your computer.
 
-- Output: `model.ply` for H-Space (3D viewer), plus a `tiles/` folder that drops straight onto the H-Spatial map when the input has GPS
+- Output: `model.ply` for H-Space (3D viewer), plus a `tiles/` folder for the H-Spatial map when the input has GPS
 - Optional mesh (GLB · OBJ): geometry for analysis and collisions — sunlight and flood analysis, drone simulator collisions, volume and cross-sections. It is not good enough to show as a 3D model; use the 3DGS for that
-- Built-in 3D viewer (keyboard and mouse); more tools via "View in H-Space" on the web (harangdrone.com)
+- Built-in 3D viewer (keyboard and mouse); more tools on the web via "Open in Space"
 - The installers include COLMAP and Brush — install and start right away
 - **English and Korean** interface — switch with the EN / 한국어 buttons at the top (the choice is remembered; the first start follows the system language)
 
@@ -27,9 +27,10 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Your f
 1. Drop folders or files of photos/videos on the left, or use "Select folder" / "Select files". Mixed inputs are fine.
 2. Enter a site name, pick a quality (Fast · Normal · High quality), then click **Create 3DGS**.
 3. When it finishes, the result appears in the 3D viewer on the right. From there:
-   - **View in H-Space** opens it on the web.
-   - **H-Spatial map**: drop the `tiles` folder onto the map.
-4. To reopen an earlier result, drop its result folder or `model.ply` onto the viewer.
+   - **Open in Space** (3D) or **Open in Spatial** (map) shows it on the web. The page reads the result from your computer; nothing is uploaded.
+   - **Upload to platform** sends it to your H-Spatial platform library after you sign in there.
+   - Use Chrome or Edge and allow access to this computer (local network) when asked. Safari blocks it; there, drop the result folder onto the page instead.
+4. Earlier results are listed under **Recent results**. You can also drop a result folder or `model.ply` onto the viewer.
 
 | Input | Processing |
 |---|---|

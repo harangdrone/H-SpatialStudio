@@ -32,7 +32,6 @@ svg{width:15px;height:15px}
   <b id="title">3DGS</b><span id="info"></span>
   <button id="bReset" title="처음 시점 (R)" data-en="Home view" data-en-title="Home view (R)">처음 시점</button>
   <button id="bKeys" class="on" title="조작법 (H)" data-en="Controls" data-en-title="Controls (H)">조작법</button>
-  <button id="bWeb" title="웹 H-Space 에서 측정·시뮬레이터 등 더 많은 기능" data-en="View in H-Space" data-en-title="More tools (measuring, simulator …) in H-Space on the web">H-Space에서 보기</button>
 </div>
 <div class="keys" id="keys">
   <div data-en="&lt;kbd&gt;W&lt;/kbd&gt;&lt;kbd&gt;A&lt;/kbd&gt;&lt;kbd&gt;S&lt;/kbd&gt;&lt;kbd&gt;D&lt;/kbd&gt; forward · left · back · right &amp;nbsp; &lt;kbd&gt;Q&lt;/kbd&gt;&lt;kbd&gt;E&lt;/kbd&gt; down · up"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 앞·왼쪽·뒤·오른쪽 &nbsp; <kbd>Q</kbd><kbd>E</kbd> 아래·위</div>
@@ -93,7 +92,6 @@ function load(opts) {
   }).catch((e) => { document.getElementById("loadText").textContent = T("불러오지 못했습니다: ", "Could not load: ") + (e && e.message || e); });
 }
 if (fromBytes) {
-  document.getElementById("bWeb").style.display = "none";
   addEventListener("message", (e) => { if (e.data && e.data.type === "hd-bytes" && !splat) load({ fileBytes: new Uint8Array(e.data.buf), fileName: e.data.name }); });
 } else load({ url: src });
 // 뷰어 위로 바로 파일을 끌어오면 부모(Studio 화면)에 알려 덮개를 띄우게 함 — 놓은 파일은 부모가 받음
@@ -140,7 +138,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "BracketLeft" || e.code === "Minus") { si = Math.max(0, si - 1); toast(T("이동 속도 " + SPEEDS[si] + "배", "Move speed ×" + SPEEDS[si])); }
   if (e.code === "BracketRight" || e.code === "Equal") { si = Math.min(SPEEDS.length - 1, si + 1); toast(T("이동 속도 " + SPEEDS[si] + "배", "Move speed ×" + SPEEDS[si])); }
   if (e.code === "KeyR") resetView();
-  if (e.code === "KeyH") toggleKeys();
+  if (e.code === "KeyH") { keysTouched = true; toggleKeys(); }
 });
 addEventListener("keyup", (e) => { keys.delete(e.code); if (e.code.startsWith("Shift")) keys.delete("Shift"); });
 addEventListener("blur", () => keys.clear());
@@ -168,15 +166,11 @@ function fly(dt) {
   }
 }
 
+let keysTouched = false;
+setTimeout(() => { if (!keysTouched) toggleKeys(); }, 9000);      // 조작법은 처음 잠깐만 — 단추나 H 로 다시 봄
 function toggleKeys() { const k = document.getElementById("keys"); k.classList.toggle("hide"); document.getElementById("bKeys").classList.toggle("on", !k.classList.contains("hide")); }
-document.getElementById("bKeys").onclick = toggleKeys;
+document.getElementById("bKeys").onclick = () => { keysTouched = true; toggleKeys(); };
 document.getElementById("bReset").onclick = resetView;
-document.getElementById("bWeb").onclick = async () => {
-  const net = await fetch("/api/net").then(r => r.json()).catch(() => null);      // 웹 뷰어 주소(로컬 플랫폼으로 바꿀 수 있음)
-  const base = (net && net.h_space_url) || "https://harangdrone.com/h-space.html";
-  const url = base + (base.includes("?") ? "&" : "?") + "model=" + encodeURIComponent(location.origin + src);
-  if (window.parent && window.parent !== window) window.parent.postMessage({ type: "hd-open-web", url }, "*"); else window.open(url, "_blank");
-};
 if (!embed) canvas.focus();           // Studio 안에 들어갈 때는 왼쪽 입력 칸의 포커스를 빼앗지 않음
 canvas.addEventListener("pointerdown", () => canvas.focus());
 

@@ -266,7 +266,7 @@ class Job:
         self.state = "ready"        # ready · running · done · failed · cancelled
         self.error = None
         self.result = None
-        self.t0 = None
+        self.t0 = self.t1 = None    # 시작 · 끝난 시각
         self._proc = None
         self._cancel = False
         self._lock = threading.Lock()
@@ -294,7 +294,7 @@ class Job:
             lines = self.lines[since:]
         return dict(state=self.state, step=self.step, stepFrac=self.step_frac, done=self.done_steps, progress=self.progress(),
                     lines=lines, next=since + len(lines), error=self.error, result=self.result, timing=self.timing,
-                    elapsed=(time.time() - self.t0) if self.t0 else 0, preset=self.preset_key, name=self.name, mesh=self.mesh, segment=self.segment,
+                    elapsed=((self.t1 or time.time()) - self.t0) if self.t0 else 0, preset=self.preset_key, name=self.name, mesh=self.mesh, segment=self.segment,
                     photos=str(self.photos), inputs=[str(x) for x in self.inputs], out=str(self.out))
 
     def cancel(self):
@@ -360,10 +360,11 @@ class Job:
         threading.Thread(target=self._main, daemon=True).start()
 
     def _main(self):
-        self.state, self.t0 = "running", time.time()
+        self.state, self.t0, self.t1 = "running", time.time(), None
         try:
             self.out.mkdir(parents=True, exist_ok=True)
             self._pipeline()
+            self.t1 = time.time()
             self.state = "done"
             self.log(tr(f"끝 — 전체 {time.time() - self.t0:.0f}초", f"Finished — {time.time() - self.t0:.0f} s in total"))
         except Cancelled:
@@ -372,7 +373,8 @@ class Job:
             self.state, self.error = "failed", str(e)
             self.log(tr("오류: ", "Error: ") + str(e))
         finally:
-            (self.out / "timing.json").write_text(json.dumps(dict(preset=self.preset_key, timing=self.timing, total=time.time() - self.t0,
+            self.t1 = self.t1 or time.time()
+            (self.out / "timing.json").write_text(json.dumps(dict(preset=self.preset_key, timing=self.timing, total=self.t1 - self.t0,
                                                                   state=self.state, engine=self.hs_lines), ensure_ascii=False, indent=1), encoding="utf-8")
 
     def _prepare(self, img: Path, P: dict):

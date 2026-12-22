@@ -78,7 +78,7 @@ class NoExtension(unittest.TestCase):
         try:
             code, st = h.get("/api/state")
             self.assertEqual(code, 200)
-            self.assertEqual(set(st), {"version", "lang", "engines", "presets", "steps", "job", "window", "resultDir"})
+            self.assertEqual(set(st), {"version", "lang", "engines", "presets", "steps", "job", "window", "result"})
             self.assertEqual(h.get("/api/ext/fail")[0], 404)
             self.assertEqual(h.post("/api/ext/echo", {"a": 1})[0], 404)
         finally:
