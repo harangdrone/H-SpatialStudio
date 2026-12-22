@@ -4,8 +4,8 @@ A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 3
 
 | OS | File |
 |---|---|
-| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.6.5.exe` — installs into your user folder, no administrator rights needed |
-| macOS (Apple Silicon) | `HSpatialStudio-0.6.5-macos-arm64.dmg` — drag the app into the Applications folder |
+| Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.7.0.exe` — installs into your user folder, no administrator rights needed |
+| macOS (Apple Silicon) | `HSpatialStudio-0.7.0-macos-arm64.dmg` — drag the app into the Applications folder |
 
 COLMAP and Brush are included, so it works right after installation. With an NVIDIA graphics card, processing runs on the GPU.
 The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
@@ -20,6 +20,14 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 1. Open the DMG and drag H-Spatial Studio into Applications.
 2. Open the app once. When the "cannot be opened" notice appears, click **Done**.
 3. Go to **System Settings › Privacy & Security**, click **"Open Anyway"** near the bottom, then open the app again and enter your password.
+
+## What's new in 0.7.0
+
+- **Simpler screen.** Choose photos, choose what to make, start. Less-used settings are folded away, processing shows six clear steps, and recent results can be reopened from the first screen.
+- **Open results on the web with one button.** **Open in Space** shows the 3DGS in H-Space, **Open in Spatial** puts results with GPS on the H-Spatial map, and **Upload to platform** opens your H-Spatial library (sign-in required). The browser asks before it reads the result. Each link works once, only for that result and that page. Opening in Space or Spatial does not upload anything.
+- **Browser for these buttons.** Use Chrome, Edge or another Chromium browser. Safari does not let web pages read files from this computer; there you can drag the result folder onto the page instead.
+- **Light and dark screen**, and the new H-Spatial logo and icons.
+- **Newest mesh is used.** When the analysis mesh is made again in the same result folder, the buttons now open and upload the new one. The earlier mesh stays in the folder.
 
 ## What's new in 0.6.5
 
