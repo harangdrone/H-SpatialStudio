@@ -1,7 +1,7 @@
 # H-Spatial Studio
 
 Create **3D Gaussian Splatting (3DGS)** scenes from **photos, videos, 360° photos/videos and raw 360 camera footage** on your own computer.
-H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Your files never leave your computer.
+H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Processing stays on your computer. Results leave it only when you press **Upload to platform**.
 
 - Output: `model.ply` for H-Space (3D viewer), plus a `tiles/` folder for the H-Spatial map when the input has GPS
 - Optional mesh (GLB · OBJ): geometry for analysis and collisions — sunlight and flood analysis, drone simulator collisions, volume and cross-sections. It is not good enough to show as a 3D model; use the 3DGS for that
@@ -24,7 +24,7 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Your f
 
 ## How to use
 
-1. Drop folders or files of photos/videos on the left, or use "Select folder" / "Select files". Mixed inputs are fine.
+1. Drop folders or files of photos/videos on the left, or use "Select folder" / "Select files". Mixed inputs are fine, except raw 360 videos (.insv · .OSV): when there are any, only those are used.
 2. Enter a site name, pick a quality (Fast · Normal · High quality), then click **Create 3DGS**.
 3. When it finishes, the result appears in the 3D viewer on the right. From there:
    - **Open in Space** (3D) or **Open in Spatial** (map) shows it on the web. The page reads the result from your computer; nothing is uploaded.

@@ -1,6 +1,6 @@
 # H-Spatial Studio
 
-Create **3DGS from photos, videos and 360° photos/videos** on your own computer. Your files never leave your computer.
+Create **3DGS from photos, videos and 360° photos/videos** on your own computer. Processing stays on your computer. Results leave it only when you press **Upload to platform**.
 
 ## How to use
 

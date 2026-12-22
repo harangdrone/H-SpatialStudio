@@ -1,4 +1,4 @@
-A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 360° photos/videos and raw 360 camera footage. Your files never leave your computer.
+A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 360° photos/videos and raw 360 camera footage. Processing stays on your computer. Results leave it only when you press **Upload to platform**.
 
 ## Download
 
