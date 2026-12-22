@@ -43,6 +43,19 @@ def ply_count(p: Path) -> int | None:
         return None
 
 
+def mesh_dir(d: Path) -> Path | None:
+    """가장 최근에 만든 메시 폴더. 같은 결과 폴더에 다시 만들면 앞 메시를 남기고 mesh_2 · mesh_3 … 에 저장되므로 시각으로 고름(같으면 번호가 큰 것)."""
+    found = []
+    for p in d.glob("mesh*"):
+        m = re.fullmatch(r"mesh(?:_(\d+))?", p.name)
+        try:
+            if m and (p / "model.glb").is_file() and p.resolve().is_relative_to(d.resolve()):
+                found.append(((p / "model.glb").stat().st_mtime, int(m[1] or 1), p))
+        except OSError:
+            pass
+    return max(found)[2] if found else None
+
+
 def describe(folder, file: str = "model.ply") -> dict:
     """결과 폴더에 무엇이 있는지 — 방금 만든 것이든 예전 것이든 폴더만 보고 읽음."""
     d = Path(folder)
@@ -69,28 +82,32 @@ def describe(folder, file: str = "model.ply") -> dict:
         h = ((_json(ts).get("asset") or {}).get("extras") or {}).get("hdGeoref") or {}
         if isinstance(h.get("name"), str) and h["name"].strip():
             out["name"] = h["name"].strip()
-    out["mesh"] = (d / "mesh" / "model.glb").is_file()
+    out["mesh"] = mesh_dir(d) is not None
     out["segments"] = (d / "segments" / "segments.json").is_file() or (d / "segments.json").is_file()
     return out
 
 
-def files(folder, file: str = "model.ply") -> dict[str, int]:
-    """웹에 넘길 파일(경로 → 크기). 사진 · 작업 폴더 · 기록은 넣지 않음."""
+def files(folder, file: str = "model.ply") -> dict[str, Path]:
+    """웹에 넘길 파일(넘길 경로 → 실제 파일). 사진 · 작업 폴더 · 기록은 넣지 않음. 메시는 어느 폴더에 있든 mesh/ 로 넘김."""
     d = Path(folder).resolve()
     if file != "model.ply":
         p = d / file
-        return {file: p.stat().st_size} if p.is_file() and p.suffix.lower() in SPLAT_EXT and p.resolve().parent == d else {}
+        return {file: p.resolve()} if p.is_file() and p.suffix.lower() in SPLAT_EXT and p.resolve().parent == d else {}
     picks = [d / "model.ply", d / "model.rad"]
     picks += [p for p in d.glob("segments*") if SEGMENT.fullmatch(p.name)]
     for sub, ok in (("segments", lambda p: SEGMENT.fullmatch(p.name)),
-                    ("tiles", lambda p: p.name == "tileset.json" or p.suffix.lower() == ".glb" or SEGMENT.fullmatch(p.name)),
-                    ("mesh", lambda p: p.name == "model.json" or p.suffix.lower() in MESH_EXT)):
+                    ("tiles", lambda p: p.name == "tileset.json" or p.suffix.lower() == ".glb" or SEGMENT.fullmatch(p.name))):
         if (d / sub).is_dir():
             picks += [p for p in (d / sub).iterdir() if ok(p) and not p.name.startswith(".")]
+    named = [(p.relative_to(d).as_posix(), p) for p in picks]
+    m = mesh_dir(d)
+    if m:
+        named += [("mesh/" + p.name, p) for p in m.iterdir()
+                  if (p.name == "model.json" or p.suffix.lower() in MESH_EXT) and not p.name.startswith(".")]
     out = {}
-    for p in picks:
+    for rel, p in named:
         if p.is_file() and p.resolve().is_relative_to(d):           # 폴더 밖을 가리키는 링크는 뺌
-            out[p.relative_to(d).as_posix()] = p.stat().st_size
+            out[rel] = p.resolve()
     return dict(sorted(out.items()))
 
 
@@ -137,7 +154,7 @@ class Share:
             if hit:
                 items[key] = hit
         return dict(format=FORMAT, app=dict(name="H-Spatial Studio", version=version), name=info["name"], base=f"/share/{k}/",
-                    splats=info["splats"], georef=info["georef"], items=items, files=[dict(path=p, size=s) for p, s in fs.items()])
+                    splats=info["splats"], georef=info["georef"], items=items, files=[dict(path=p, size=f.stat().st_size) for p, f in fs.items() if f.is_file()])
 
     def file(self, k: str, rel: str, origin: str | None):
         """열쇠 + 경로 → (파일, 상태). 상태: ok · expired · missing"""
@@ -149,7 +166,7 @@ class Share:
             v["until"] = self._clock() + KEY_TTL
         if rel not in v["files"]:
             return None, "missing"
-        f = (v["root"] / rel).resolve()
+        f = v["files"][rel].resolve()
         return (f, "ok") if f.is_relative_to(v["root"]) and f.is_file() else (None, "missing")
 
     def origins(self) -> set[str]:

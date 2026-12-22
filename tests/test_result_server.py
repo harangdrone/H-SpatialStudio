@@ -67,6 +67,27 @@ class Base(unittest.TestCase):
 
 
 class Tickets(Base):
+    def test_mesh_made_again_in_the_same_folder(self):
+        site = self.root / "site"
+        def make(name, data, at):
+            (site / name).mkdir(exist_ok=True)
+            for f in ("model.glb", "model.json"):
+                (site / name / f).write_bytes(data); os.utime(site / name / f, (at, at))
+        def mesh():
+            d = self.open(self.ticket())[1]
+            self.assertEqual(d["items"]["mesh"], "mesh/model.glb")
+            self.assertEqual([f["size"] for f in d["files"] if f["path"] == "mesh/model.glb"], [len(self.req(d["base"] + "mesh/model.glb", origin=WEB)[1])])
+            self.assertFalse([f["path"] for f in d["files"] if f["path"].startswith("mesh_")])
+            self.assertEqual(self.req(d["base"] + "mesh_2/model.glb", origin=WEB)[0].status, 404)
+            return self.req(d["base"] + "mesh/model.glb", origin=WEB)[1], {f["path"] for f in d["files"] if f["path"].startswith("mesh/")}
+        make("mesh", b"first", 1000); make("mesh_2", b"second!", 2000)
+        self.assertEqual(mesh(), (b"second!", {"mesh/model.glb", "mesh/model.json"}))      # no files left over from the first mesh
+        make("mesh_10", b"tenth", 2000); self.assertEqual(mesh()[0], b"tenth")             # same time: the higher number
+        make("mesh", b"newest", 3000); self.assertEqual(mesh()[0], b"newest")              # the first folder was removed and made again
+        (site / "mesh_11").mkdir(); (site / "mesh_old").mkdir(); (site / "mesh_old/model.glb").write_bytes(BIN)
+        self.assertEqual(mesh()[0], b"newest")                                             # unfinished or renamed folders do not count
+        self.assertEqual((site / "mesh_2/model.glb").read_bytes(), b"second!")             # earlier meshes stay as they were
+
     def test_open_and_read_everything_listed(self):
         r, d = self.open(self.ticket())
         self.assertEqual((r.status, r.getheader("Access-Control-Allow-Origin")), (200, WEB))
