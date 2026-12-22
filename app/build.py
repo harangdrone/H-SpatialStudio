@@ -45,13 +45,16 @@ def version() -> str:
 
 
 def make_icons(build: Path):
-    """브랜드 로고(검정 배경판) → .ico · .icns."""
+    """앱 아이콘(assets/icon-*.png) → .ico · .icns. 작은 크기는 따로 그린 그림을 씀."""
     from PIL import Image
-    im = Image.open(ROOT / "assets" / "icon-512.png").convert("RGBA")
+    im = Image.open(ROOT / "assets" / "icon-1024.png").convert("RGBA")
+    small = [Image.open(ROOT / "assets" / f"icon-{n}.png").convert("RGBA") for n in (16, 32, 48)]
     ico, icns = build / "icon.ico", build / "icon.icns"
-    im.save(ico, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    im.save(ico, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)], append_images=small)
+    mac = Image.new("RGBA", (1024, 1024))                      # 맥 아이콘 틀: 1024 안에 824 (둘레 여백)
+    mac.alpha_composite(im.resize((824, 824), Image.LANCZOS), (100, 100))
     try:
-        im.save(icns)
+        mac.save(icns)
     except Exception:  # noqa: BLE001
         icns = None
     return ico, icns

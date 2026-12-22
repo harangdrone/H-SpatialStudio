@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>H-Spatial Studio</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
 :root{--bg0:#050608;--bg1:#0c0e12;--bg2:rgba(255,255,255,.04);--bg3:rgba(255,255,255,.08);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
 --t1:#e8edf2;--t2:#a3adb8;--t3:#87919c;--ac:#22d3ee;--fill:#22d3ee;--on-fill:#031418;--acs:rgba(34,211,238,.12);--acl:rgba(34,211,238,.45);--danger:#f87171;--log:#020304;--scrim:rgba(5,6,8,.55);
@@ -18,7 +19,7 @@ button.danger{border-color:rgba(248,113,113,.5);color:var(--danger)}button.sm{pa
 button.link{border:0;background:none;padding:0;margin:0 0 14px;color:var(--t2);font-size:12px}button.link:hover{color:var(--t1)}
 button.icon{padding:0;width:32px;height:32px;border-color:transparent;background:transparent;color:var(--t2)}button.icon:hover,button.icon.on{background:var(--bg3);color:var(--t1)}
 header{flex:none;display:flex;align-items:center;gap:10px;height:52px;padding:0 14px 0 16px;border-bottom:1px solid var(--line);background:var(--bg1)}
-.brand{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:-.02em}.brand img{height:26px;display:block}.brand span{color:var(--t3);font-weight:600;margin-left:-2px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:-.02em}.brand img{height:26px;display:block}.brand img.wm{height:14px;margin-left:2px}.brand span{color:var(--t2);font-weight:600;margin-left:4px;padding-left:10px;border-left:1px solid var(--line2);line-height:16px}
 .tools{margin-left:auto;display:flex;align-items:center;gap:6px}
 .langsw{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;margin-right:4px}.langsw button{border:0;border-radius:0;padding:4px 11px;font-size:12px;font-weight:700;background:transparent;color:var(--t3)}.langsw button.on{background:var(--bg3);color:var(--t1)}
 .app{flex:1;min-height:0;display:grid;grid-template-columns:380px 1fr}
@@ -78,7 +79,7 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
 </head>
 <body>
 <header>
-  <div class="brand"><img src="/logo.png" alt="">H-Spatial<span>Studio</span></div>
+  <div class="brand"><img src="/symbol.svg" alt=""><img class="wm" src="/logo-on-dark.svg" alt="H-Spatial"><span>Studio</span></div>
   <div class="tools">
     <span class="langsw" role="group" aria-label="Language"><button data-l="ko">KO</button><button data-l="en">EN</button></span>
     <button class="icon" id="btnHelp" data-i="help" title="도움말" data-en-title="Help"></button>

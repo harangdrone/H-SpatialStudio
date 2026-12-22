@@ -9,7 +9,8 @@ THIRD_PARTY.md next to the executable), with the license files of the engines
 in the engines folder.
 
 The names "H-Spatial" and "H-Spatial Studio" and the H-Spatial logos
-(assets/icon-512.png, app/ui/logo.png and the program icons made from them)
-are trademarks of Harang Drone. They are not licensed under the Apache License
+(assets/icon-*.png, app/ui/symbol.svg, app/ui/logo-on-dark.svg,
+app/ui/logo-on-light.svg, app/ui/favicon.svg and the program icons made from
+them) are trademarks of Harang Drone. They are not licensed under the Apache License
 (see Section 6 of the License). Modified versions must not use them in a way
 that suggests they are made or endorsed by Harang Drone.
