@@ -36,9 +36,9 @@ class ResultServer(unittest.TestCase):
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.addCleanup(self.srv.server_close); self.addCleanup(self.srv.shutdown)
 
-    def req(self, path, method="GET", origin=None):
+    def req(self, path, method="GET", origin=None, host=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request(method, path, headers={"Origin": origin} if origin else {})
+        c.request(method, path, headers={k: v for k, v in (("Origin", origin), ("Host", host)) if v})
         r = c.getresponse(); body = r.read(); c.close()
         return r, body
 
@@ -80,6 +80,21 @@ class ResultServer(unittest.TestCase):
         netcfg.save({"h_space_url": lan + "/h-space"})
         self.assertEqual(self.req("/api/state", origin=lan)[0].status, 403)
         self.assertEqual(self.req("/api/net", "POST", lan)[0].status, 403)
+
+    def test_settings_only_for_the_program_window(self):
+        netcfg.save({"packages": "/private/engines", "h_space_url": "http://192.168.0.10:8787/h-space"})
+        for host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}"):
+            for origin in (None, "http://" + host):
+                r, body = self.req("/api/net", origin=origin, host=host)
+                self.assertEqual((r.status, json.loads(body)["packages"]), (200, "/private/engines"))
+                self.assertEqual(self.req("/api/state", origin=origin, host=host)[0].status, 200)
+        for o in ("http://192.168.0.10:8787", "https://harangdrone.com", "http://localhost:8765", "http://127.0.0.1:8765",
+                  "http://localhost.evil.example", "http://127.0.0.1.evil.example", "null"):
+            for path, method in (("/api/net", "GET"), ("/api/state", "GET"), ("/api/net", "POST")):
+                r, body = self.req(path, method, o)
+                self.assertEqual(r.status, 403, (o, path, method))
+                self.assertNotIn(b"/private/engines", body)
+        self.assertEqual(self.req("/api/net", host="evil.example")[0].status, 403)
 
     def test_loopback_only_and_bad_addresses(self):
         self.assertEqual(self.srv.server_address[0], "127.0.0.1")

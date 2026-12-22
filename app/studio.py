@@ -259,7 +259,7 @@ class H(BaseHTTPRequestHandler):
         # 다른 사이트가 이 서버의 API 를 부르지 못하게 (결과 파일 읽기만 허용 사이트에 열어 둠)
         o = self.headers.get("Origin")
         host = (self.headers.get("Host") or "").split(":")[0]
-        return host in ("127.0.0.1", "localhost") and (o is None or o.startswith(("http://127.0.0.1", "http://localhost")))
+        return host in ("127.0.0.1", "localhost") and (o is None or o == "http://" + self.headers["Host"])   # 이 화면과 똑같은 주소만
 
     @staticmethod
     def _inputs_info(paths):
@@ -275,6 +275,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if u.path == "/api/net":                       # 바깥 연결 설정(오프라인 · 받을 파일 폴더 · 웹 뷰어 주소)
+            if not self._local_only():
+                return self._json({"error": "forbidden"}, 403)
             return self._json(netcfg.get())
         if u.path == "/api/state":
             if not self._local_only():
