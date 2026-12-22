@@ -12,6 +12,7 @@ import argparse
 import json
 import mimetypes
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -90,7 +91,7 @@ for _s in (sys.stdout, sys.stderr):   # 윈도 콘솔·리디렉션 인코딩에
         _s.reconfigure(errors="replace")
     except Exception:  # noqa: BLE001
         pass
-# 'H-Space에서 열기': harangdrone.com 의 H-Space 가 이 컴퓨터의 결과 파일을 직접 읽도록 허용
+# 'H-Space에서 열기': harangdrone.com 의 H-Space 가 이 컴퓨터의 결과 파일을 직접 읽도록 허용(+ 연결 설정에 넣은 웹 주소 — netcfg.web_origins)
 ALLOWED_ORIGINS = {"https://harangdrone.com", "https://www.harangdrone.com", "http://localhost:8765", "http://127.0.0.1:8765"}
 
 
@@ -126,6 +127,7 @@ def pick_folder(title: str) -> str | None:
 
 MEDIA_PATTERNS = "*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.dng;*.mp4;*.mov;*.m4v;*.mkv;*.avi;*.insv;*.osv"
 RESULT_EXT = (".ply", ".spz", ".splat", ".ksplat", ".sog")
+SEGMENT_BIN = re.compile(r"segments(_[a-z0-9]+)*\.bin")      # 웹에 내보내는 .bin 은 자동 분류 파일만
 
 
 def pick_files(title: str, kind: str = "media") -> list:
@@ -234,7 +236,7 @@ class H(BaseHTTPRequestHandler):
 
     def _cors(self):
         o = self.headers.get("Origin")
-        if o in ALLOWED_ORIGINS:
+        if o and (o in ALLOWED_ORIGINS or o in netcfg.web_origins()):
             self.send_header("Access-Control-Allow-Origin", o)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Private-Network", "true")
@@ -266,7 +268,7 @@ class H(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self._cors()
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Range, Content-Type")
         self.end_headers()
 
@@ -313,13 +315,20 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def do_HEAD(self):                     # H-Space 가 분류 파일이 있는지 먼저 물음 — 결과 파일만 답함
+        u = urlparse(self.path)
+        if u.path.startswith("/result/"):
+            return self._result(unquote(u.path[len("/result/"):]))
+        self.send_error(404)
+
     def _result(self, rel):
         rd = result_dir()
         if not rd:
             self.send_error(404); return
         base = Path(rd).resolve()
         f = (base / rel).resolve()
-        if not str(f).startswith(str(base)) or not f.is_file() or f.suffix.lower() not in RESULT_EXT + (".json", ".glb"):
+        ok = f.suffix.lower() in RESULT_EXT + (".json", ".glb") or SEGMENT_BIN.fullmatch(f.name)
+        if not f.is_relative_to(base) or not f.is_file() or not ok:
             self.send_error(404); return
         size = f.stat().st_size
         self.send_response(200)
@@ -327,6 +336,8 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(size))
         self._cors()
         self.end_headers()
+        if self.command == "HEAD":
+            return
         with open(f, "rb") as fh:
             while chunk := fh.read(1 << 20):
                 try:

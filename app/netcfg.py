@@ -107,16 +107,30 @@ def find_package(name: str) -> Path | None:
     return None
 
 
+def _origin(url) -> str | None:
+    """주소 → 브라우저가 보내는 Origin 모양(소문자, 기본 포트 뺌). http·https 가 아니거나 잘못된 주소는 None."""
+    try:
+        u = urlparse(url)
+        host, port = (u.hostname or "").lower(), u.port
+    except (TypeError, ValueError, AttributeError):
+        return None
+    if u.scheme not in ("http", "https") or not host:
+        return None
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{u.scheme}://{host}" + (f":{port}" if port and port != {"http": 80, "https": 443}[u.scheme] else "")
+
+
 def web_origins() -> set[str]:
-    """버튼이 브라우저로 열어도 되는 곳 — 설정한 두 웹 주소의 출처(+ 기본 사이트)."""
+    """버튼이 브라우저로 열어도 되고 결과 파일을 읽어도 되는 곳 — 설정한 두 웹 주소의 출처(+ 기본 사이트)."""
     s = get()
     out = {"https://harangdrone.com", "https://www.harangdrone.com"}
     for k in ("h_space_url", "h_spatial_url"):
-        u = urlparse(s[k])
-        out.add(f"{u.scheme}://{u.netloc}")
+        out.add(_origin(s[k]))
+    out.discard(None)
     return out
 
 
 def web_allowed(url) -> bool:
-    u = urlparse(url) if isinstance(url, str) else None
-    return bool(u and u.scheme in ("http", "https") and f"{u.scheme}://{u.netloc}" in web_origins())
+    o = _origin(url) if isinstance(url, str) else None
+    return bool(o and o in web_origins())
