@@ -1,0 +1,130 @@
+"""
+H.265(HEVC) 영상과 HEIC 사진 읽기 — 운영체제 해독기만 씀. H.265 를 푸는 곳은 이 파일 하나
+
+  · 맥: AVFoundation · ImageIO, 윈도: Media Foundation · WIC — 옆에 둔 작은 프로그램 hs-media 가 풀어서 넘겨 줌
+  · Studio 에 든 FFmpeg(PyAV)에는 H.265 해독기가 없음. 이 컴퓨터가 못 풀면 까닭을 알림 — 다른 길로 풀지 않음
+  · hs-media 출력: 기록마다 [시각 f64 · 트랙 u32 · 너비 u32 · 높이 u32 · 채널 u32] + 화소
+"""
+from __future__ import annotations
+
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+HEVC_FOURCC = {"hvc1", "hev1", "dvh1", "dvhe"}
+_HEAD = struct.Struct("<dIIII")
+
+
+class OSMediaError(RuntimeError):
+    """이 컴퓨터에서 읽지 못함. 글 = 화면에 보일 까닭."""
+
+
+def tr(ko: str, en: str) -> str:
+    try:
+        from hd_i18n import tr as t
+    except ImportError:
+        return en
+    return t(ko, en)
+
+
+def no_h265() -> str:
+    return tr("이 PC에서는 H.265 영상을 열 수 없습니다. H.264로 바꿔서 다시 넣어 주세요.",
+              "This PC cannot open H.265 video. Convert it to H.264 and add it again.")
+
+
+def no_heic() -> str:
+    if sys.platform.startswith("win"):
+        return tr("이 PC에서는 HEIC 사진을 열 수 없습니다 — Microsoft Store 의 'HEVC 비디오 확장'과 'HEIF 이미지 확장'을 설치하거나 JPG 로 바꿔서 넣어 주세요",
+                  "This PC cannot open HEIC photos — install 'HEVC Video Extensions' and 'HEIF Image Extensions' from the Microsoft Store, or convert the photos to JPG")
+    return tr("이 PC에서는 HEIC 사진을 열 수 없습니다 — JPG 로 바꿔서 넣어 주세요", "This PC cannot open HEIC photos — convert them to JPG")
+
+
+def find() -> str | None:
+    import engines
+    return engines.find_media()
+
+
+def _start(args):
+    exe = find()
+    if not exe:
+        raise OSMediaError(tr("운영체제 해독기를 부르는 프로그램(hs-media)이 없습니다", "the helper program (hs-media) is missing"))
+    flags = subprocess.CREATE_NO_WINDOW if sys.platform.startswith("win") else 0
+    return subprocess.Popen([exe, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=flags)
+
+
+def _read(f, n: int) -> bytes:
+    out = bytearray()
+    while len(out) < n:
+        b = f.read(n - len(out))
+        if not b:
+            break
+        out += b
+    return bytes(out)
+
+
+def _records(p):
+    """(시각, 트랙, 배열)을 차례로. 끝까지 못 읽으면 OSMediaError(프로그램이 적은 까닭)."""
+    try:
+        while True:
+            h = _read(p.stdout, _HEAD.size)
+            if len(h) < _HEAD.size:
+                break
+            t, track, w, hh, c = _HEAD.unpack(h)
+            n = w * hh * c
+            b = _read(p.stdout, n)
+            if len(b) < n:
+                break
+            a = np.frombuffer(b, np.uint8)
+            yield t, track, a.reshape(hh, w) if c == 1 else a.reshape(hh, w, c)
+        if p.wait() != 0:
+            raise OSMediaError((p.stderr.read() or b"").decode("utf-8", "replace").strip()[:300] or "hs-media failed")
+    finally:
+        if p.poll() is None:
+            p.kill()
+        for s in (p.stdout, p.stderr):
+            try:
+                s.close()
+            except OSError:
+                pass
+
+
+def probe(path) -> list:
+    """영상 트랙 목록 [{id, codec(fourcc), width, height, duration, fps, rotation(시계 방향 도), decodable}] — 순서 = frames 의 트랙 번호."""
+    p = _start(["probe", path])
+    out, err = p.communicate()
+    if p.returncode != 0:
+        raise OSMediaError(err.decode("utf-8", "replace").strip()[:300] or "hs-media failed")
+    return json.loads(out.decode("utf-8"))["tracks"]
+
+
+def frames(path, tracks, size=None, gray: bool = False, every: int = 1, times=None):
+    """프레임 (시각, 트랙 번호, 배열). times 가 있으면 그 시각의 프레임만(시각마다 · 트랙마다 한 장), 없으면 every 장마다 한 장."""
+    w, h = size or (0, 0)
+    args = ["frames", path, ",".join(str(t) for t in tracks), int(w), int(h), int(bool(gray)), max(1, int(every))]
+    tmp = None
+    try:
+        if times is not None:
+            fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="hs-times-")
+            with os.fdopen(fd, "w") as f:
+                f.write("\n".join(f"{t:.6f}" for t in times))
+            args.append("@" + tmp)
+        yield from _records(_start(args))
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+def image(path) -> np.ndarray:
+    """사진 한 장 → RGB 배열(파일의 색 그대로 · 돌리지 않음)."""
+    for _, _, a in _records(_start(["image", path])):
+        return a.copy() if a.ndim == 3 else np.repeat(a[..., None], 3, axis=2)
+    raise OSMediaError("hs-media failed")

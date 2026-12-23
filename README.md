@@ -34,8 +34,8 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Proces
 
 | Input | Processing |
 |---|---|
-| Photos (JPG · PNG · HEIC · TIFF · DNG) | Resized per quality level, EXIF/XMP (GPS) kept. HEIC (iPhone) is converted to sRGB; no system codec is needed. If the same photo is there as both HEIC and JPG, the JPG is used |
-| Videos (MP4 · MOV · MKV) | The sharpest frame of each interval. For DJI videos, positions from the embedded telemetry track (or SRT) are written into each frame, so the result is placed on the map automatically. Hovering segments are skipped |
+| Photos (JPG · PNG · HEIC · TIFF · DNG) | Resized per quality level, EXIF/XMP (GPS) kept. HEIC (iPhone) is read with the decoder of the operating system and converted to sRGB (on Windows this needs the HEVC and HEIF extensions from the Microsoft Store). If the same photo is there as both HEIC and JPG, the JPG is used |
+| Videos (MP4 · MOV · MKV) | The sharpest frame of each interval. For DJI videos, positions from the embedded telemetry track (or SRT) are written into each frame, so the result is placed on the map automatically. Hovering segments are skipped H.265 (HEVC) video is read with the decoder of the operating system (macOS: built in; Windows: the HEVC Video Extensions from the Microsoft Store). If the computer cannot decode it, the file is skipped with that reason |
 | 360° photos/videos (equirectangular 2:1) | Each image is split into 12 regular 90° views that are solved as one rigid camera rig |
 | Raw 360 videos (DJI .OSV · Insta360 .insv, two fisheye lenses) | No stitching — the lens images are used directly:<br>1. Each lens is calibrated (focal length, distortion).<br>2. The rotation between the lenses is estimated.<br>3. Both lenses are solved as one rig.<br>4. Each lens is split into 7 regular views for training, with a mask at the lens edge.<br>GPS comes from the recording. "Up" comes from the camera's motion sensor (Insta360 gyro/accelerometer, DJI attitude). Tested with Osmo 360, Insta360 X5, Avata 360 and Antigravity A1 |
 
@@ -46,6 +46,7 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Proces
 | `app/studio.py` | Program start-up — window (pywebview: WebView2 on Windows, WebKit on macOS) plus a small server on 127.0.0.1 only |
 | `app/pipeline.py` | Processing steps: prepare → features → matching → camera poses → undistort → training → finish |
 | `app/media.py` | Reading photos, videos and 360 media; DJI telemetry and SRT; 360 → 12 views; raw 360 (.OSV · .insv) lens images and GPS |
+| `app/osmedia.py` | H.265 video and HEIC photos through the decoders of the operating system (helper program hs-media) |
 | `app/fisheye.py` | Raw 360 fisheye: rotation between the lenses (hand-eye calibration), fisheye → 7 regular views and masks for training |
 | `app/imu360.py` | Raw 360 motion sensor → "up" direction. The sensor-to-lens rotation is solved automatically by comparing with the image rotations |
 | `app/engines.py` | Finds COLMAP and Brush (`engines/` → environment variables → PATH), or downloads them (COLMAP official release, Brush from our fork [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush), version in `BRUSH_TAG`) |

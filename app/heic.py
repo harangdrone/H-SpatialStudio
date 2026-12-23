@@ -2,8 +2,8 @@
 HEIC · HEIF 사진(아이폰 등) 읽기 — Pillow 에 형식을 등록해 Image.open 이 JPG 처럼 열게 함
 
   · 파일의 항목 정보(meta 상자)로 '본 사진'을 고름 — 섬네일 · 깊이 · 게인맵 · 다른 장은 건드리지 않음
-  · 타일(grid)은 파일에 적힌 순서대로 이어 붙이고, 타일이 없는 한 장짜리도 읽음. 8 · 10 · 12비트
-  · HEVC 풀기는 이미 들어 있는 PyAV(FFmpeg 소프트웨어 디코더) — 운영체제 코덱 · 유료 확장이 필요 없음
+  · 타일(grid) · 한 장짜리 모두. 화소는 8비트로 받음
+  · 화소 풀기는 운영체제 해독기(osmedia — 맥 ImageIO, 윈도 WIC). 이 파일은 항목 · 회전 · 색 정보만 읽음
   · 색은 sRGB 로(Display P3 등 ICC 또는 nclx)
   · 회전: 픽셀은 저장된 방향 그대로 두고 EXIF 방향 값에 irot · imir 를 적음 — 카메라 JPG 와 같은 상태(가로 · 세로 사진의
     픽셀 크기가 같아 한 카메라로 묶임). HEIF 는 irot · imir 만 따르므로 원래 EXIF 방향 값은 덮어씀(두 번 돌지 않게)
@@ -13,7 +13,6 @@ from __future__ import annotations
 import io
 import os
 import struct
-from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from PIL import Image, ImageFile
@@ -260,72 +259,7 @@ def _exif_with_orientation(tiff, orientation):
     return b if len(b) <= SEG_MAX + 8 else None
 
 
-# ───────────────────────── 화소 ─────────────────────────
-def _decode(hvcc, data):
-    """HEVC 한 장 → (평면 [Y, Cb, Cr], 비트 수, 색 정보)."""
-    import av
-    try:
-        c = av.CodecContext.create("hevc", "r")
-        c.extradata = hvcc
-        c.thread_count = 1
-        frames = c.decode(av.Packet(data)) + c.decode(None)
-    except (av.FFmpegError, ValueError) as e:
-        raise _broken() from e
-    if not frames:
-        raise _broken()
-    f = frames[0]
-    if f.is_corrupt:
-        raise _broken()
-    comps = f.format.components
-    bits = comps[0].bits
-    if not f.format.is_planar and len(comps) > 1 or f.format.is_rgb:
-        raise HeicError(_tr(f"지원하지 않는 HEIC 화소 형식입니다({f.format.name})", f"unsupported HEIC pixel format ({f.format.name})"))
-    dt = np.dtype("u1" if bits == 8 else "<u2")
-    planes = [np.frombuffer(p, dt).reshape(-1, p.line_size // dt.itemsize)[:p.height, :p.width].copy() for p in f.planes[:3]]
-    full = f.format.name.startswith("yuvj") or int(f.color_range) != 1     # 적혀 있지 않으면 전체 범위(HEIF 기본)
-    return planes, bits, (int(f.colorspace), full)
-
-
-_KR_KB = {1: (0.2126, 0.0722), 9: (0.2627, 0.0593), 10: (0.2627, 0.0593), 4: (0.30, 0.11), 7: (0.212, 0.087)}   # 그 밖 = BT.601
-
-
-def _to_rgb(planes, bits, matrix, full, w, h):
-    """YCbCr → RGB 8비트. 색 평면은 타일을 다 이어 붙인 뒤 늘려 이음매가 없음."""
-    top = (1 << bits) - 1
-    s = 1 << (bits - 8)
-    y0, yr, cr = (0, top, top) if full else (16 * s, 219 * s, 224 * s)
-    lut = ((np.arange(top + 1, dtype=np.float32) - y0) * (255.0 / yr))
-    Y = planes[0]
-    out = np.empty((h, w, 3), np.uint8)
-    if len(planes) < 3:
-        out[:] = np.clip(lut[Y[:h, :w]] + 0.5, 0, 255).astype(np.uint8)[..., None]
-        return out
-    kr, kb = _KR_KB.get(matrix, (0.299, 0.114))
-    kg = 1 - kr - kb
-    clut = (np.arange(256, dtype=np.float32) * (top / 255.0) - (1 << (bits - 1))) * (255.0 / cr)
-    C = []
-    for p in planes[1:3]:
-        if bits > 8:
-            p = np.clip(p.astype(np.float32) * (255.0 / top) + 0.5, 0, 255).astype(np.uint8)
-        im = Image.fromarray(p)
-        if im.size != (Y.shape[1], Y.shape[0]):
-            im = im.resize((Y.shape[1], Y.shape[0]), Image.BILINEAR)
-        C.append(np.asarray(im))
-
-    def rows(a):
-        b = min(h, a + 256)
-        y, u, v = lut[Y[a:b, :w]], clut[C[0][a:b, :w]], clut[C[1][a:b, :w]]
-        for k, x in enumerate((y + 2 * (1 - kr) * v, y - (2 * kb * (1 - kb) / kg) * u - (2 * kr * (1 - kr) / kg) * v, y + 2 * (1 - kb) * u)):
-            out[a:b, :, k] = np.clip(x + 0.5, 0, 255).astype(np.uint8)
-    with ThreadPoolExecutor(_threads()) as ex:
-        list(ex.map(rows, range(0, h, 256)))
-    return out
-
-
-def _threads():
-    return max(1, min(8, (os.cpu_count() or 2) - 1))
-
-
+# ───────────────────────── 색 ─────────────────────────
 # nclx 원색 → 선형 sRGB
 _TO_SRGB = {12: ((1.2249401, -0.2249404, 0.0), (-0.0420569, 1.0420571, 0.0), (-0.0196376, -0.0786361, 1.0982735)),
             9: ((1.6604910, -0.5876411, -0.0728499), (-0.1245505, 1.1328999, -0.0083494), (-0.0181508, -0.1005789, 1.1187297))}
@@ -435,38 +369,18 @@ class _Photo:
         b = self._linked(lambda v: v[0] == b"mime" and v[1].lower() == b"application/rdf+xml")
         return b if len(b) <= SEG_MAX else b""
 
-    def decode(self):
-        h = self.h
-        jobs = [(h.prop(t, b"hvcC"), h.item(t)) for t in self.tiles]
-        if any(not c for c, _ in jobs):
-            raise _broken()
-        planes, bits, color = _decode(*jobs[0])
-        if len(jobs) > 1:
-            th, tw = planes[0].shape
-            if tw * self.cols < self.w or th * self.rows < self.hh or tw * self.cols * th * self.rows > 2 * MAX_PIXELS:
-                raise _broken()
-            whole = [np.zeros((p.shape[0] * self.rows, p.shape[1] * self.cols), p.dtype) for p in planes]
-
-            def put(k, ps):
-                r, c = divmod(k, self.cols)
-                for W, p, p0 in zip(whole, ps, planes):
-                    if p.shape != p0.shape or p.dtype != p0.dtype:
-                        raise _broken()
-                    W[r * p.shape[0]:(r + 1) * p.shape[0], c * p.shape[1]:(c + 1) * p.shape[1]] = p
-            put(0, planes)
-            with ThreadPoolExecutor(_threads()) as ex:
-                list(ex.map(lambda k: put(k, _decode(*jobs[k])[0]), range(1, len(jobs))))
-            planes = whole
-        elif planes[0].shape[0] < self.hh or planes[0].shape[1] < self.w:
-            raise _broken()
-        matrix, full = color
-        if self.nclx:
-            if self.nclx[2] != 2:
-                matrix = self.nclx[2]
-            full = self.nclx[3]
-        rgb = _to_rgb(planes, bits, matrix, full, self.w, self.hh)
+    def decode(self, path):
+        """화소 → sRGB 사진. path = 파일 경로(운영체제 해독기가 파일을 직접 읽음)."""
+        import osmedia
+        try:
+            rgb = osmedia.image(path)
+        except osmedia.OSMediaError as e:
+            raise HeicError(osmedia.no_heic()) from e
         x0, y0, x1, y1 = self.box
-        rgb = np.ascontiguousarray(rgb[y0:y1, x0:x1])
+        if rgb.shape[:2] == (self.hh, self.w) and self.box != (0, 0, self.w, self.hh):
+            rgb = np.ascontiguousarray(rgb[y0:y1, x0:x1])          # 잘라 내기(clap)를 해독기가 안 한 경우
+        if rgb.shape[:2] != (y1 - y0, x1 - x0):
+            raise _broken()
         return _color_to_srgb(rgb, self.icc, self.nclx[0] if self.nclx else 0)
 
 
@@ -487,7 +401,19 @@ class HeicImageFile(ImageFile.ImageFile):
 
     def load(self):
         if self._photo is not None:
-            im = self._photo.decode()
+            name, tmp = getattr(self, "filename", None), None
+            try:
+                if not name or not os.path.isfile(name):            # 파일이 아닌 곳에서 열었으면 임시 파일로
+                    import tempfile
+                    self.fp.seek(0)
+                    fd, tmp = tempfile.mkstemp(suffix=".heic")
+                    with os.fdopen(fd, "wb") as f:
+                        f.write(self.fp.read())
+                    name = tmp
+                im = self._photo.decode(name)
+            finally:
+                if tmp:
+                    os.unlink(tmp)
             self._photo = None
             if self.fp and getattr(self, "_exclusive_fp", False):
                 self.fp.close()

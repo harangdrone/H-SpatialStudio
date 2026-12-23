@@ -28,6 +28,7 @@ def tr(ko: str, en: str) -> str:
     return _tr(ko, en)
 
 import heic
+import osmedia
 
 heic.register()                    # 아이폰 HEIC 도 Image.open 으로
 
@@ -148,18 +149,22 @@ def scan(src, deep: bool = True):
                 out["skipped"].append(f"{f.name} ({why_unreadable(e)})"); continue
             (out["panos"] if pano else out["photos"]).append(f)
         elif ext in VID_EXT:
-            v = video_info(f, gps=deep)
+            why = []
+            v = video_info(f, gps=deep, why=why)
             if v and v["duration"] <= LIVE_MAX and f.suffix.lower() == ".mov" and (f.parent, f.stem.lower()) in heics:
                 live += 1                              # 아이폰 라이브 포토의 짧은 영상 — 사진과 같은 장면
             elif v:
                 out["videos"].append(v)
             else:
-                out["skipped"].append(f.name)
+                out["skipped"].append(f"{f.name} ({why[0]})" if why else f.name)
         elif ext in RAW360_EXT:                        # 360 원본 영상(렌즈 2개 어안) — 영상 목록에 '360도'로 함께 셈
-            v = raw360_info(f, gps=deep)
+            why = []
+            v = raw360_info(f, gps=deep, why=why)
             if v:
                 v.update(pano=True, w=v["side"], h=v["side"])
                 out["videos"].append(v)
+            elif why:
+                out["skipped"].append(f"{f.name} ({why[0]})")
             else:
                 out["skipped"].append(f.name + tr(" (360 원본을 읽지 못함 — 카메라 앱에서 '360 영상(등장방형)'으로 내보낸 파일을 넣어 주세요)", " (could not read this raw 360 file — export a 360 (equirectangular) video from the camera app instead)"))
         elif ext in (".insp", ".360"):
@@ -255,19 +260,54 @@ def captured_range(sc: dict):
     return iso_time(lo), iso_time(hi)
 
 
-def video_info(path: Path, gps: bool = True):
+def video_tracks(path: Path) -> list:
+    """영상 트랙 [{src, key, index, codec, w, h, duration, fps, rot}] — src 'av' = PyAV 가 풂(key = 스트림 번호),
+    'os' = 운영체제 해독기가 풂(H.265 — key = osmedia 트랙 번호), None = 이 컴퓨터에서 못 풂."""
+    import av
+    out, need = [], False
+    with av.open(str(path)) as c:
+        cdur = c.duration / 1e6 if c.duration else 0
+        for st in c.streams:
+            if st.type != "video":
+                continue
+            t = dict(index=st.index, id=st.id, rot=0, duration=float(st.duration * st.time_base) if st.duration else cdur,
+                     fps=float(st.average_rate) if st.average_rate else 30.0)
+            cc = st.codec_context
+            if cc is None:                                  # PyAV 에 해독기가 없는 형식(H.265 등)
+                t.update(src=None, key=None, codec="?", w=0, h=0)
+                need = True
+            else:
+                t.update(src="av", key=st.index, codec=cc.name, w=cc.width, h=cc.height)
+            out.append(t)
+    if need:
+        try:
+            ost = osmedia.probe(path)
+        except osmedia.OSMediaError:
+            ost = []
+        by_id = {o.get("id"): (k, o) for k, o in enumerate(ost)}
+        for t in out:
+            k, o = by_id.get(t["id"], (None, None))
+            if t["src"] is None and o:
+                t.update(codec="hevc" if o["codec"] in osmedia.HEVC_FOURCC else o["codec"], w=o["width"], h=o["height"], rot=o.get("rotation") or 0)
+                if o.get("decodable"):
+                    t.update(src="os", key=k)
+    return out
+
+
+def video_info(path: Path, gps: bool = True, why: list | None = None):
+    """why(목록)를 주면 읽지 못한 까닭을 거기에 넣음."""
     try:
-        import av
-        with av.open(str(path)) as c:
-            st = next((x for x in c.streams if x.type == "video"), None)
-            if not st:
-                return None
-            w, h = st.codec_context.width, st.codec_context.height
-            dur = float(st.duration * st.time_base) if st.duration else (c.duration / 1e6 if c.duration else 0)
-            fps = float(st.average_rate) if st.average_rate else 30.0
+        st = next(iter(video_tracks(path)), None)
     except Exception:  # noqa: BLE001
         return None
-    info = dict(path=path, name=path.name, w=w, h=h, duration=dur, fps=fps, pano=is_pano_size(w, h), gps=None)
+    if not st:
+        return None
+    if st["src"] is None:
+        if why is not None:
+            why.append(osmedia.no_h265() if st["codec"] in ("hevc", "?") else tr("이 PC에서 풀 수 없는 영상 형식입니다", "this video format cannot be decoded on this PC"))
+        return None
+    w, h, dur, fps = st["w"], st["h"], st["duration"], st["fps"]
+    info = dict(path=path, name=path.name, w=w, h=h, duration=dur, fps=fps, pano=is_pano_size(w, h), gps=None, vsrc=st["src"], vkey=st["key"], vrot=st["rot"])
     if gps:
         track = video_track(path)
         if track:
@@ -725,9 +765,11 @@ def _sharpness(gray: np.ndarray) -> float:
 
 def video_frames(info, interval: float, cancel=lambda: False, progress=lambda f: None, min_move_m: float = 0.0):
     """구간(interval 초)마다 가장 선명한 프레임 → (t, RGB 배열, gps) 를 차례로 돌려줌."""
-    import av
     track = info.get("track")
     last_gps = None
+    if info.get("vsrc") == "os":
+        yield from _os_video_frames(info, interval, cancel, progress, min_move_m)
+        return
     with _open_video(info["path"]) as c:
         st = c.streams.video[0]
         st.thread_type = "AUTO"
@@ -760,8 +802,61 @@ def video_frames(info, interval: float, cancel=lambda: False, progress=lambda f:
                 yield out
 
 
+def _sharp_times(path, key, size, interval, stride, dur, cancel, progress, share):
+    """운영체제 해독기 1차: 작은 흑백 화면으로 구간마다 가장 선명한 시각 [(선명도, 시각)]. 취소되면 None."""
+    picks, win, best = [], 0, None
+    for t, _, g in osmedia.frames(path, [key], size=size, gray=True, every=stride):
+        if cancel():
+            return None
+        w = int(t // interval)
+        if w != win and best is not None:
+            picks.append(best); best = None
+        win = w
+        s = _sharpness(g)
+        if best is None or s > best[0]:
+            best = (s, t)
+        progress(share * min(1.0, t / dur))
+    if best is not None:
+        picks.append(best)
+    return picks
+
+
+def _moved(picks, track, min_move_m):
+    """고른 시각 중 제자리 비행(호버링) 구간을 뺀 [(시각, gps)]."""
+    out, last_gps = [], None
+    for _, t in picks:
+        gps = track_at(track, t) if track else None
+        if gps and last_gps and min_move_m > 0:
+            dy = (gps["lat"] - last_gps["lat"]) * 111320
+            dx = (gps["lon"] - last_gps["lon"]) * 111320 * math.cos(math.radians(gps["lat"]))
+            if math.hypot(dx, dy) < min_move_m:
+                continue
+        last_gps = gps or last_gps
+        out.append((t, gps))
+    return out
+
+
+def _os_video_frames(info, interval, cancel, progress, min_move_m):
+    """H.265 영상(운영체제 해독기) — 1차: 작은 화면으로 구간별 선명한 시각, 2차: 그 시각의 화면만."""
+    dur = info["duration"] or 1
+    stride = max(1, round((info.get("fps") or 30) / 10))
+    w, h = info["w"], info["h"]                                   # 저장된(돌리기 전) 크기
+    picks = _sharp_times(info["path"], info["vkey"], (320, max(2, int(320 * h / max(1, w)))), interval, stride, dur, cancel, progress, 0.6)
+    if not picks:
+        return
+    want = _moved(picks, info.get("track"), min_move_m)
+    k = int(round((info.get("vrot") or 0) / 90)) % 4
+    for (t, gps), (_, _, arr) in zip(want, osmedia.frames(info["path"], [info["vkey"]], times=[t for t, _ in want])):
+        if cancel():
+            return
+        if k:
+            arr = np.ascontiguousarray(np.rot90(arr, k=-k))        # vrot = 시계 방향 도
+        progress(0.6 + 0.4 * min(1.0, t / dur))
+        yield t, arr, gps
+
+
 def _open_video(path):
-    """그래픽카드 영상 디코더(맥 VideoToolbox · 윈도 D3D11 · NVIDIA CUDA)를 먼저 쓰고, 안 되면 CPU."""
+    """그래픽카드 영상 디코더(맥 VideoToolbox · 윈도 D3D11 · NVIDIA CUDA)를 먼저 쓰고, 안 되면 CPU. H.265 는 여기로 오지 않음(osmedia)."""
     import av
     try:
         from av.codec.hwaccel import HWAccel, hwdevices_available
@@ -823,28 +918,27 @@ FISH_F0 = 0.29             # 처음 초점 거리 추정(이미지 폭 비율) �
 INSV_MAGIC = b"8db42d694ccc418790edff439fe026bf"
 
 
-def raw360_info(path: Path, gps: bool = True):
+def raw360_info(path: Path, gps: bool = True, why: list | None = None):
     """360 원본 영상 정보. layout = 'dual'(렌즈마다 영상 하나) · 'sbs'(한 화면에 좌우). 아니면 None."""
     try:
-        import av
-        with av.open(str(path)) as c:
-            vs = [s for s in c.streams.video if s.codec_context.name in ("hevc", "h264") and s.codec_context.width >= 1000]
-            if not vs:
-                return None
-            w, h = vs[0].codec_context.width, vs[0].codec_context.height
-            dual = [s.index for s in vs if s.codec_context.width == w and s.codec_context.height == h]
-            st = vs[0]
-            dur = float(st.duration * st.time_base) if st.duration else (c.duration / 1e6 if c.duration else 0)
-            fps = float(st.average_rate) if st.average_rate else 30.0
+        ts = [t for t in video_tracks(path) if t["codec"] in ("hevc", "h264", "?") and (t["w"] >= 1000 or t["src"] is None)]
     except Exception:  # noqa: BLE001
         return None
+    if not ts:
+        return None
+    if ts[0]["src"] is None:
+        if why is not None:
+            why.append(osmedia.no_h265())
+        return None
+    w, h, dur, fps, src = ts[0]["w"], ts[0]["h"], ts[0]["duration"], ts[0]["fps"], ts[0]["src"]
+    dual = [t["key"] for t in ts if t["w"] == w and t["h"] == h and t["src"] == src]
     if len(dual) >= 2 and abs(w - h) < 8:
         layout, side, streams = "dual", w, dual[:2]
     elif abs(w - 2 * h) < 8:
         layout, side, streams = "sbs", h, [dual[0]]
     else:
         return None
-    info = dict(path=path, name=path.name, layout=layout, side=side, streams=streams, duration=dur, fps=fps, gps=None, raw360=True)
+    info = dict(path=path, name=path.name, layout=layout, side=side, streams=streams, duration=dur, fps=fps, gps=None, raw360=True, vsrc=src)
     if gps:
         trk = None
         try:
@@ -902,6 +996,9 @@ def raw360_frames(info, interval: float, side: int, cancel=lambda: False, progre
     dur = info["duration"] or 1
     stride = max(1, round((info.get("fps") or 30) / 10))
     picks, last_gps = [], None
+    if info.get("vsrc") == "os":
+        yield from _os_raw360_frames(info, interval, side, cancel, progress, min_move_m)
+        return
     with _open_video(info["path"]) as c:
         st = next(s for s in c.streams.video if s.index == info["streams"][0])
         st.thread_type = "AUTO"
@@ -958,6 +1055,37 @@ def raw360_frames(info, interval: float, side: int, cancel=lambda: False, progre
                     p = pend.pop(key)
                     progress(0.5 + 0.5 * min(1.0, t / dur))
                     yield t, [p[0], p[1]], gps
+
+
+def _os_raw360_frames(info, interval, side, cancel, progress, min_move_m):
+    """H.265 360 원본(운영체제 해독기) — raw360_frames 와 같은 두 단계."""
+    dur = info["duration"] or 1
+    stride = max(1, round((info.get("fps") or 30) / 10))
+    dual = info["layout"] == "dual"
+    picks = _sharp_times(info["path"], info["streams"][0], (320, 320 if dual else 160), interval, stride, dur, cancel, progress, 0.5)
+    if not picks:
+        return
+    want = _moved(picks, info.get("track"), min_move_m)
+    n = len(info["streams"])
+    it = osmedia.frames(info["path"], info["streams"], size=(side, side) if dual else (2 * side, side), times=[t for t, _ in want])
+    for t, gps in want:
+        got = {}
+        for _ in range(n):
+            r = next(it, None)
+            if r is None:
+                return
+            got[r[1]] = r[2]
+        if cancel():
+            return
+        if dual:
+            if len(got) < 2:
+                continue
+            p = [got[k] for k in info["streams"]]
+        else:
+            a = got[info["streams"][0]]
+            p = [a[:, :side].copy(), a[:, side:].copy()]
+        progress(0.5 + 0.5 * min(1.0, t / dur))
+        yield t, p, gps
 
 
 def fish_mask(side: int, f: float, max_deg: float = FISH_MAX_DEG):
