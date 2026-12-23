@@ -38,3 +38,5 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드이며 Apache Li
 360 원본 영상(Insta360 .insv · DJI .OSV)의 기울기 센서 기록 형식은 telemetry-parser(Apache-2.0, https://github.com/AdrianEddy/telemetry-parser)의 설명을 참고해 새로 작성했습니다(코드 복사 없음).
 
 결과 형식: 3DGS PLY, 3D Tiles 1.1 + glTF KHR_gaussian_splatting (Khronos), SPZ (Niantic, MIT), 메시 glTF 2.0 (GLB) · OBJ
+
+이 프로그램은 FFmpeg 프로젝트의 라이브러리를 LGPLv2.1 조건으로 사용합니다(This software uses libraries from the FFmpeg project under the LGPLv2.1). 이 라이브러리와 함께 들어가는 다른 엔진의 소스는 릴리스마다 `H-SpatialStudio-<버전>-third-party-source.tar.xz` 로 함께 올립니다. FFmpeg 라이브러리는 프로그램 폴더 안의 따로 떨어진 공유 라이브러리라서 같은 판의 다른 빌드로 바꿔 넣을 수 있습니다.

@@ -196,7 +196,7 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
   <div id="gpuCard" hidden><h3><span data-en="Browser graphics">브라우저 그래픽</span><button class="q" data-q="qGpu">?</button></h3>
     <div class="help" id="qGpu" data-man="studio-gpu" hidden data-en="Saved in the same place as Windows ‘Settings › System › Display › Graphics’ (this user account only). Fully close and reopen the browser afterwards.">윈도 '설정 › 시스템 › 디스플레이 › 그래픽'의 앱별 설정과 같은 곳에 저장됩니다(이 사용자 계정만). 바꾼 뒤 브라우저를 완전히 닫았다가 다시 여세요.</div>
     <div class="hint" id="gpuText" style="margin-bottom:6px"></div><div id="gpuList"></div></div>
-  <h3 data-en="Program">프로그램</h3><div class="kv" id="about"></div>
+  <h3 data-en="Program">프로그램</h3><div class="kv" id="about"></div><div class="hint" id="ffNote" style="margin-top:8px"></div>
 </div></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script>
@@ -471,6 +471,13 @@ function showEngines(e) {
   const need = !e.colmap || !e.brush || (!e.media && e.assets.media), st = e.install, run = st.state === "running";
   $("engCard").hidden = !need && !run;
   $("about").innerHTML = `<span>Studio</span><b>${version}</b><span>COLMAP</span><b>${e.colmap ? T("준비됨", "Ready") : T("없음", "Missing")}</b><span>Brush</span><b>${e.brush ? T("준비됨", "Ready") : T("없음", "Missing")}</b>`;
+  if (!$("ffNote").firstChild) {                       // FFmpeg 고지(LGPL) — 소스 묶음은 이 버전 릴리스에 함께 올림
+    const src = `https://github.com/harangdrone/H-SpatialStudio/releases/download/v${version}/H-SpatialStudio-${version}-third-party-source.tar.xz`;
+    $("ffNote").innerHTML = T(`이 프로그램은 FFmpeg 프로젝트의 라이브러리를 LGPLv2.1 조건으로 사용합니다. 소스는 <a href="#" id="ffSrc">여기</a>에서 받을 수 있습니다.`,
+      `This software uses libraries from the FFmpeg project under the LGPLv2.1. The source can be downloaded <a href="#" id="ffSrc">here</a>.`);
+    $("ffSrc").title = src;
+    $("ffSrc").onclick = ev => { ev.preventDefault(); api("/api/open-url", { url: src }).catch(() => {}); };
+  }
   if (!need && !run) return;
   const a = e.assets, list = [], off = e.net && e.net.offline;
   if (!e.colmap && a.colmap) list.push(`COLMAP — ${a.colmap.name} (${a.colmap.license})`);

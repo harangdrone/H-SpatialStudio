@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Check that a built program folder contains only the allowed third-party components.
 
-    python scripts/check_bundle.py <folder> [<folder> ...]
+    python tools/check_bundle.py [--licenses] <folder> [<folder> ...]
 
-Run at the end of every build. It fails (exit code 1) when
+Run at the end of every build, before anything is uploaded. It fails (exit code 1) when
   - a native library is not on the allowed list below (a new one must be reviewed and added on purpose),
   - a binary carries the marker of a component that is not allowed, or build options that are not allowed,
-  - an engine folder has no license texts.
+  - an engine folder has no license texts, a COLMAP package (--licenses) lacks one of the required license files,
+    or FFmpeg libraries come without the LGPL text and the build notes.
 What a library says about its own license is not used.
 """
 from __future__ import annotations
@@ -22,7 +23,7 @@ ALLOWED = {
     # program, Python, PyInstaller
     "hspatialstudio", "python", "python3", "python312", "libpython3.12", "vcruntime140", "vcruntime140_1", "msvcp140", "msvcp140_1",
     "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "vcruntime140_threads", "concrt140", "vcomp140", "ucrtbase", "libcrypto", "libssl", "libffi", "libsqlite3", "sqlite3", "liblzma", "libbz2", "libz",
-    "libmpdec", "libncursesw", "libreadline", "libexpat", "tcl86t", "tk86t", "zlib1", "libintl",
+    "libmpdec", "libncursesw", "libexpat", "tcl86t", "tk86t", "zlib1", "libintl",
     # FFmpeg (LGPL build, dynamically linked) for PyAV
     "libavcodec", "libavdevice", "libavfilter", "libavformat", "libavutil", "libswresample", "libswscale",
     "avcodec", "avdevice", "avfilter", "avformat", "avutil", "swresample", "swscale",
@@ -39,11 +40,28 @@ ALLOWED = {
     "colmap", "brush-cli", "hs-media",
 }
 
+# Python extension modules (.so / .pyd) are allowed by the top-level package they belong to.
+PY_PACKAGES = {"lib-dynload", "numpy", "fast_simplification", "scipy", "skimage", "PIL", "av", "onnxruntime", "webview", "objc", "AppKit", "Foundation", "CoreFoundation",
+               "WebKit", "Quartz", "Security", "UniformTypeIdentifiers", "PyObjCTools", "clr_loader", "pythonnet", "cffi", "_cffi_backend",
+               "charset_normalizer", "yaml", "markupsafe", "certifi", "tifffile", "imageio", "lazy_loader", "networkx", "packaging",
+               "bottle", "proxy_tools", "typing_extensions", "win32", "win32com", "pywin32_system32", "pythonwin", "pywintypes", "pythoncom"}
+PY_TOP = {"_cffi_backend", "pyexpat", "select", "unicodedata", "_ssl", "_hashlib", "_socket", "_ctypes", "_bz2", "_lzma", "_decimal", "_queue",
+          "_asyncio", "_overlapped", "_multiprocessing", "_elementtree", "_sqlite3", "_uuid", "_wmi", "_zoneinfo", "winsound", "_tkinter",
+          "pywintypes312", "pythoncom312", "win32api", "win32event", "win32file", "win32gui", "win32con", "win32process", "win32pipe",
+          "win32security", "win32trace", "win32ui", "win32clipboard", "win32pdh", "win32print", "win32service", "_win32sysloader", "win32crypt",
+          "_cffi_backend", "mfc140u"}
+
 # Markers of components and build options that must not be in a build.
 FORBIDDEN = [rb"--enable-gpl", rb"--enable-nonfree", rb"SiftMatchGPU", rb"GlobalUtil", rb"PyramidGL", rb"LSD Error", rb"CGAL ERROR",
-             rb"cholmod_l?_super_numeric", rb"cholmod_l?_updown", rb"cholmod_l?_sdmult", rb"SuiteSparseQR_factorize", rb"spqr_assemble",
+             rb"cholmod_(?:l_)?(?:super_numeric|updown|sdmult)", rb"CHOLMOD[/\\](?:Supernodal|MatrixOps|Modify|GPU)[/\\]", rb"SuiteSparseQR_factorize", rb"spqr_assemble",
              rb"x265 \[info\]", rb"libx26[45]", rb"libmp3lame",
-             rb"hevc native decoder", rb"Decoding VPS", rb"VVC_MAX_TILES_PER_AU", rb"libde265", rb"libheif"]
+             rb"in hevc native decoder", rb"hevc native decoder", rb"Decoding VPS", rb"VVC_MAX_TILES_PER_AU", rb"libde265", rb"openh265", rb"libheif"]
+# License files that a COLMAP package (--licenses) must contain.
+REQUIRED_COLMAP = ["LGPL-2.1.txt", "LGPL-NOTICE.txt", "colmap.txt", "colmap-thirdparty-VLFeat.txt", "colmap-thirdparty-PoissonRecon.txt",
+                   "suitesparse-cholmod.txt", "suitesparse-amd.txt", "suitesparse-camd.txt", "suitesparse-colamd.txt", "suitesparse-ccolamd.txt",
+                   "suitesparse-config.txt", "metis.txt", "gklib.txt", "ceres.txt", "eigen3.txt", "glog.txt", "gflags.txt", "sqlite3.txt",
+                   "openimageio.txt", "openexr.txt", "imath.txt", "libjpeg-turbo.txt", "libpng.txt", "tiff.txt", "zlib.txt", "fmt.txt",
+                   "boost-graph.txt", "boost-program-options.txt", "faiss-LICENSE", "poselib-LICENSE", "_library-versions.txt"]
 FORBIDDEN_RE = re.compile(b"|".join(b"(?:" + m + b")" for m in FORBIDDEN))
 
 
@@ -78,7 +96,10 @@ def check(root: Path) -> list:
         if not p.is_file() or p.is_symlink() or not is_native(p):
             continue
         rel = p.relative_to(root)
-        if not is_python_module(p) and base_name(p) not in ALLOWED:
+        if is_python_module(p):
+            if not (set(rel.parts[:-1]) & PY_PACKAGES or base_name(p) in PY_TOP):
+                bad.append(f"Python module not on the allowed list: {rel}")
+        elif base_name(p) not in ALLOWED:
             bad.append(f"not on the allowed list: {rel}")
         data = p.read_bytes()
         m = FORBIDDEN_RE.search(data)
@@ -91,6 +112,8 @@ def check(root: Path) -> list:
 
 
 def main(argv):
+    need_licenses = "--licenses" in argv
+    argv = [x for x in argv if x != "--licenses"]
     if not argv:
         print(__doc__)
         return 2
@@ -102,6 +125,14 @@ def main(argv):
             code = 1
             continue
         bad = check(root)
+        if need_licenses:
+            have = {f.name.lower() for f in (root / "licenses").glob("*")}
+            bad += [f"license text is missing: licenses/{n}" for n in REQUIRED_COLMAP if n.lower() not in have]
+        for lib in root.rglob("*avcodec*"):               # FFmpeg libraries must come with the LGPL text and the build notes
+            top = root / lib.relative_to(root).parts[0]
+            names = {f.name for f in top.rglob("*") if f.is_file()} | {f.name for f in root.rglob("ffmpeg*/*") if f.is_file()}
+            bad += [f"FFmpeg license file is missing: {n}" for n in ("COPYING.LGPLv2.1", "FFMPEG-BUILD.txt") if n not in names]
+            break
         for b in bad:
             print(f"{a}: {b}")
         print(f"{a}: {'FAILED, ' + str(len(bad)) + ' problem(s)' if bad else 'ok'}")

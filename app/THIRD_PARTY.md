@@ -38,3 +38,5 @@ The 360° processing follows COLMAP's public example (pycolmap/panorama.py, BSD-
 The motion-sensor record formats of raw 360 videos (Insta360 .insv · DJI .OSV) were written from scratch based on the descriptions in telemetry-parser (Apache-2.0, https://github.com/AdrianEddy/telemetry-parser); no code was copied.
 
 Output formats: 3DGS PLY, 3D Tiles 1.1 + glTF KHR_gaussian_splatting (Khronos), SPZ (Niantic, MIT), mesh glTF 2.0 (GLB) · OBJ
+
+This software uses libraries from the FFmpeg project under the LGPLv2.1. The source of these libraries, and of the other bundled engines, is published with each release as `H-SpatialStudio-<version>-third-party-source.tar.xz`. The FFmpeg libraries are separate shared libraries inside the program folder and can be replaced by another build of the same version.

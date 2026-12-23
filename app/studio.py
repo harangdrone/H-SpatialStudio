@@ -502,7 +502,7 @@ class H(BaseHTTPRequestHandler):
             return self._json(dict(ok=ok, gpu=gpu.describe()))
         if u.path == "/api/open-url":
             url = b.get("url") or ""
-            if netcfg.web_allowed(url):
+            if netcfg.web_allowed(url) or url.startswith("https://github.com/harangdrone/H-SpatialStudio/releases/"):
                 webbrowser.open(url)
             return self._json({"ok": True})
         if u.path == "/api/net":
