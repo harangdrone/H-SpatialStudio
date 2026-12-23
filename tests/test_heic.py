@@ -19,7 +19,7 @@ from hd_align import read_gps  # noqa: E402
 from PIL import Image, ImageOps  # noqa: E402
 
 QUAD = ROOT / "tests" / "data" / "quad.heic"
-SRGB = [(191, 72, 74), (43, 156, 67), (77, 77, 185), (128, 128, 128)]
+SRGB = [(193, 68, 73), (38, 155, 66), (77, 77, 185), (128, 128, 128)]      # the drawn P3 values in sRGB
 
 
 def corners(im):
@@ -73,6 +73,21 @@ class Heic(unittest.TestCase):
         with Image.open(p) as im:
             self.assertLess(max(im.size), 700)
             im.load()
+
+    def test_p3_jpg_matches_heic(self):
+        with open(QUAD, "rb") as f:
+            icc = heic._Photo(f).icc
+        im = Image.new("RGB", (64, 64), (179, 77, 77))              # the red quadrant's own P3 value
+        im.save(self.d / "p3.jpg", icc_profile=icc, quality=95)
+        media.prep_photo(self.d / "p3.jpg", self.d / "o.jpg", 0)
+        with Image.open(self.d / "o.jpg") as im:
+            self.assertLess(np.abs(np.asarray(im)[32, 32].astype(int) - SRGB[0]).max(), 6)
+
+    def test_same_spot(self):
+        self.assertTrue(media.same_spot([(37.5, 127.0, 50.0)] * 5))
+        self.assertTrue(media.same_spot([(37.5, 127.0, 50.0), (37.50003, 127.0, 52.0), (37.5, 127.00003, 50.0)]))
+        self.assertFalse(media.same_spot([(37.5, 127.0, 50.0), (37.5001, 127.0, 50.0), (37.5, 127.0, 50.0)]))
+        self.assertFalse(media.same_spot([(37.5, 127.0, 0.0), (37.5, 127.0, 10.0), (37.5, 127.0, 20.0)]))   # straight up a wall
 
     def test_scan_counts_and_reasons(self):
         self.put("a.HEIC"); self.put("b.heif"); self.put("named.jpg")

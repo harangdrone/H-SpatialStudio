@@ -424,7 +424,7 @@ class Job:
             self.step_frac = min(0.99, done["w"] / work_total)
         lists = {"persp": [], "pano": []}
         gps_n = total = frames = 0
-        evs = []
+        evs, spots = [], []
         # 일반 사진
         for p in photos:
             if self._cancel:
@@ -436,7 +436,9 @@ class Job:
                 self.log(tr("   건너뜀: ", "   skipped: ") + f"{p.name} ({e})")
                 tick(1); continue
             lists["persp"].append(rel)
-            gps_n += 1 if read_gps(p) else 0
+            g = read_gps(p)
+            if g:
+                gps_n += 1; spots.append(g[:3])
             evs.append(media.photo_ev(p))
             total += 1; frames += 1
             tick(1)
@@ -446,7 +448,8 @@ class Job:
                 raise Cancelled()
             import numpy as np
             try:
-                arr = np.asarray(Image.open(p).convert("RGB"))
+                with Image.open(p) as im:
+                    arr = np.asarray(media.to_srgb(im, im.info.get("icc_profile")))
             except MemoryError:
                 raise
             except Exception as e:  # noqa: BLE001
@@ -500,6 +503,10 @@ class Job:
             media.save_rig(splitter, self.work / "rig_config.json")
         paths = media.write_lists(img, lists, self.work)
         use_gps = gps_n >= 0.8 * total
+        # 한자리에서 물건 하나를 돌며 찍은 사진(아이폰 등): GPS 가 모두 같은 점이라 이웃 고르기 · 위치 계산에 쓰면 사진이 빠짐
+        one_spot = use_gps and not (any_pano or videos) and media.same_spot(spots)
+        if one_spot:
+            self.log(tr("   GPS 가 모두 한자리라 위치 계산에는 쓰지 않습니다", "   All GPS positions are at one spot — not used for camera poses"))
         spread = media.exposure_spread(evs)
         # 사진마다 노출이 크게 다르면(시간대·해·그늘이 섞인 촬영) 학습 때 사진별 밝기·색 보정. 고른 사진에는 효과가 없어 끔.
         exposure = spread is not None and spread >= EXPOSURE_SPREAD_ON
@@ -507,7 +514,7 @@ class Job:
             self.log(tr(f"   사진 노출 차이 {spread:.1f}스톱", f"   Exposure spread {spread:.1f} stops") + (tr(" — 사진별 밝기·색 보정을 켭니다", " — per-photo brightness/colour compensation on") if exposure else ""))
         self.log(tr(f"   준비된 사진 {total}장 (원본 사진 {len(photos)} · 360 사진 {len(panos)} · 영상 {len(videos)}), GPS 있는 사진 {gps_n}장",
                      f"   {total} images ready ({len(photos)} photos · {len(panos)} 360 photos · {len(videos)} videos), {gps_n} with GPS"))
-        return dict(n=total, frames=frames, use_gps=use_gps, pano=any_pano, video=bool(videos), lists=paths, exposure=exposure,
+        return dict(n=total, frames=frames, use_gps=use_gps, pose_gps=use_gps and not one_spot, pano=any_pano, video=bool(videos), lists=paths, exposure=exposure,
                     pano_params=splitter.camera_params() if splitter else None, fish=None)
 
     def _prepare_raw(self, img: Path, masks: Path, raws: list, P: dict):
@@ -555,7 +562,7 @@ class Job:
         # 렌즈마다(하늘 쪽·땅 쪽) 자동 노출이 달라 경계가 얼룩지기 쉬움 → 사진별 밝기·색 보정을 켬
         self.log(tr(f"   준비된 어안 사진 {total}장 (360 원본 {len(raws)}개), GPS 있는 사진 {gps_n}장 — 렌즈별 밝기 차이 보정을 켭니다",
                      f"   {total} fisheye images ready ({len(raws)} raw 360 videos), {gps_n} with GPS — brightness compensation between lenses on"))
-        return dict(n=total, frames=pairs, use_gps=use_gps, pano=False, video=True, lists=paths, exposure=True, pano_params=None,
+        return dict(n=total, frames=pairs, use_gps=use_gps, pose_gps=use_gps, pano=False, video=True, lists=paths, exposure=True, pano_params=None,
                     fish=dict(side=side, f0=f0, files=len(raws), paths=[str(v["path"]) for v in raws]))
 
     def _fish_rig(self, colmap, env, db: Path, img: Path, prep: dict):
@@ -640,6 +647,7 @@ class Job:
         self.begin("prep")
         prep = self._prepare(img, P)
         n_img, use_gps, has_pano = prep["n"], prep["use_gps"], prep["pano"]
+        pose_gps = prep["pose_gps"]                     # 사진 맞추기 · 위치 계산에 GPS 를 쓸지
         self.end("prep")
 
         # 2 특징점 — 일반 사진·영상 프레임(렌즈 모르는 카메라)과 360 펼친 사진(화각을 아는 카메라)을 따로
@@ -677,7 +685,7 @@ class Job:
         self.begin("match")
         mgpu = [] if self._gpu else ["--FeatureMatching.use_gpu", "0"]
         rig = ["--FeatureMatching.rig_verification", "1", "--FeatureMatching.skip_image_pairs_in_same_frame", "1"] if has_pano else []
-        if use_gps:
+        if pose_gps:
             # 일반 사진은 가까운 25장 — 40장일 때 교량 621장 맞추기 132초, 25장으로 92초에 같은 등록 수
             self.log(tr("   GPS 로 가까운 사진끼리만 맞춥니다", "   Matching only nearby photos using GPS"))
             cmd = [colmap, "spatial_matcher", "--database_path", db,
@@ -703,14 +711,14 @@ class Job:
         # 결과를 '위치 계산된 사진 수 + GPS 와 어긋난 정도'로 점검하고, 기준에 못 미치면 다음 방식으로 다시 계산해 가장 좋은 것을 씀
         from hd_colmap import read_images, read_points
         # pose_prior_mapper 는 실행마다 결과가 달라(같은 자료 0.6 m · 5.1 m) 기준 미달이면 한 번 더 해 본 뒤 다음 방식으로
-        order = ["pose_prior_mapper", "pose_prior_mapper", "global_mapper", "mapper"] if use_gps else ["global_mapper", "mapper"]
+        order = ["pose_prior_mapper", "pose_prior_mapper", "global_mapper", "mapper"] if pose_gps else ["global_mapper", "mapper"]
         tried = []
         if prep["fish"]:
             single = self._fish_rig(colmap, env, db, img, prep)
             if single:                       # 두 렌즈를 묶지 못함 → 한 렌즈 결과만으로 계속
                 order = []
                 reg = len(read_images(single / "images.bin"))
-                tried.append(dict(dir=single, reg=reg, res=gps_check(single, img) if use_gps else None, ok=True, n_models=1))
+                tried.append(dict(dir=single, reg=reg, res=gps_check(single, img) if pose_gps else None, ok=True, n_models=1))
         for i, mapper in enumerate(order):
             sp = self.work / (f"sparse_{mapper}" + (f"_{order[:i].count(mapper) + 1}" if mapper in order[:i] else ""))
             if sp.exists():
@@ -753,7 +761,7 @@ class Job:
                 self.log(tr(f"   {mapper}: 결과 없음", f"   {mapper}: no result"))
                 continue
             reg = len(read_images(models[0] / "images.bin"))
-            res = gps_check(models[0], img) if use_gps else None
+            res = gps_check(models[0], img) if pose_gps else None
             ok = reg >= 0.7 * n_img and (res is None or res["ok"])
             self.log(tr(f"   {mapper}: {reg}/{n_img}장", f"   {mapper}: {reg}/{n_img} images") + ((tr(", GPS 와 어긋남 ", ", GPS error ") + f"{res['median']:.1f} m" + tr(f" (기준 {max(2.0, 0.01 * res['spread']):.1f} m)", f" (limit {max(2.0, 0.01 * res['spread']):.1f} m)")) if res else "") + (tr(" — 통과", " — passed") if ok else tr(" — 기준 미달", " — below threshold")))
             tried.append(dict(dir=models[0], reg=reg, res=res, ok=ok, n_models=len(models)))

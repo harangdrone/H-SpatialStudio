@@ -557,6 +557,15 @@ def photo_ev(src: Path):
     return None
 
 
+def same_spot(gps: list, limit: float = 5.0) -> bool:
+    """사진 위치 [(위도, 경도, 높이)]가 모두 limit m 안(가로 · 세로 · 높이)인지 — hd_align 이 GPS 자리를 쓰지 않는 기준과 같음."""
+    if len(gps) < 3:
+        return False
+    a = np.array(gps, float)
+    d = np.ptp(a, axis=0) * [111_320.0, 111_320.0 * math.cos(math.radians(a[:, 0].mean())), 1.0]
+    return bool(d.max() <= limit)
+
+
 def exposure_spread(evs: list) -> float | None:
     """사진들 노출값의 퍼짐(10~90% 구간, 스톱). 사진이 적으면 None."""
     v = sorted(x for x in evs if x is not None)
@@ -565,12 +574,19 @@ def exposure_spread(evs: list) -> float | None:
     return v[len(v) * 9 // 10] - v[len(v) // 10]
 
 
+def to_srgb(im, icc=None):
+    """RGB 로. 색 프로파일(아이폰 JPG 의 Display P3 등)이 있으면 sRGB 로 바꿈 — HEIC 와 같은 색이 되게."""
+    if icc and im.mode == "RGB":
+        return heic.icc_to_srgb(im, icc)
+    return im.convert("RGB")
+
+
 def prep_photo(src: Path, dst: Path, max_size: int):
     from PIL import Image, ImageOps
     try:
         with Image.open(src) as im0:
             exif, xmp = im0.info.get("exif"), im0.info.get("xmp")
-            im = (im0 if exif else ImageOps.exif_transpose(im0)).convert("RGB")
+            im = to_srgb(im0 if exif else ImageOps.exif_transpose(im0), im0.info.get("icc_profile"))
     except MemoryError:
         raise
     except Exception as e:  # noqa: BLE001

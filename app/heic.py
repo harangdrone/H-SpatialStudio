@@ -331,17 +331,22 @@ _TO_SRGB = {12: ((1.2249401, -0.2249404, 0.0), (-0.0420569, 1.0420571, 0.0), (-0
             9: ((1.6604910, -0.5876411, -0.0728499), (-0.1245505, 1.1328999, -0.0083494), (-0.0181508, -0.1005789, 1.1187297))}
 
 
+def icc_to_srgb(im, icc):
+    """RGB 사진을 색 프로파일대로 sRGB 로. 프로파일을 못 쓰면 그대로."""
+    from PIL import ImageCms
+    try:
+        src = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+        if "srgb" in (ImageCms.getProfileDescription(src) or "").lower():
+            return im
+        return ImageCms.profileToProfile(im, src, ImageCms.createProfile("sRGB"),
+                                         renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC, outputMode="RGB")
+    except (ImageCms.PyCMSError, OSError):
+        return im
+
+
 def _color_to_srgb(rgb, icc, primaries):
     if icc:
-        from PIL import ImageCms
-        try:
-            src = ImageCms.ImageCmsProfile(io.BytesIO(icc))
-            if "srgb" in (ImageCms.getProfileDescription(src) or "").lower():
-                return Image.fromarray(rgb)
-            return ImageCms.profileToProfile(Image.fromarray(rgb), src, ImageCms.createProfile("sRGB"),
-                                             renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC, outputMode="RGB")
-        except (ImageCms.PyCMSError, OSError):
-            return Image.fromarray(rgb)
+        return icc_to_srgb(Image.fromarray(rgb), icc)
     if primaries in _TO_SRGB:
         m = np.array(_TO_SRGB[primaries], np.float32)
         x = np.arange(256) / 255.0
