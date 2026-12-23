@@ -34,7 +34,8 @@ def find_colmap() -> str | None:
     """engines/colmap 은 우리 빌드(H-Spatial-Builds — BUILD-INFO.txt 가 든 것)만 씀. 예전에 받은 다른 배포판 폴더는 없는 것으로 보고 다시 받음."""
     e = app_dir() / "engines" / "colmap"
     ours = [e / "bin" / f"colmap{EXE}"] if (e / "BUILD-INFO.txt").is_file() else []
-    return _first([os.environ.get("HD_COLMAP"), *ours, shutil.which("colmap")])
+    other = [] if engine_assets()["colmap"] else [shutil.which("colmap")]     # 우리 빌드가 없는 운영체제에서만 깔려 있는 COLMAP 을 씀
+    return _first([os.environ.get("HD_COLMAP"), *ours, *other])
 
 
 def find_media() -> str | None:
@@ -205,14 +206,10 @@ def _extract(arc: Path, dest: Path):
     else:
         with tarfile.open(arc) as t:
             t.extractall(tmp, filter="data") if sys.version_info >= (3, 12) else t.extractall(tmp)
+    for junk in list(tmp.rglob("._*")):                                 # 맥에서 묶을 때 딸려 온 보조 파일
+        if junk.is_file():
+            junk.unlink()
     items = [x for x in tmp.iterdir() if x.name != "__MACOSX"]
-    if len(items) == 1 and items[0].suffix == ".zip":                   # 맥 COLMAP 은 zip 안에 zip 이 하나 더 있음
-        import zipfile as _z
-        inner = items[0]
-        with _z.ZipFile(inner) as z:
-            z.extractall(tmp)
-        inner.unlink()
-        items = [x for x in tmp.iterdir() if x.name != "__MACOSX"]
     root = items[0] if len(items) == 1 and items[0].is_dir() and items[0].suffix != ".app" else tmp     # 맨 위 폴더 하나면 벗겨냄
     if dest.exists():
         shutil.rmtree(dest)
