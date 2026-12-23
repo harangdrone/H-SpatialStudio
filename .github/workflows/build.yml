@@ -59,7 +59,7 @@ jobs:
           B=$(find $H/engines/brush -iname 'brush-cli*' -type f | head -1); echo "Brush: $B"; "$B" --help > brush_help.txt; grep -q -- "--exposure-compensation" brush_help.txt
           "$EXE" --no-window --port 8797 &
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:8797/api/state > state.json && break; sleep 1; done
-          python -c "import json;s=json.load(open('state.json',encoding='utf-8'));e=s['engines'];print(s['version'],e['colmap'],e['brush']);assert e['colmap'] and e['brush']"
+          python -c "import json;s=json.load(open('state.json',encoding='utf-8'));e=s['engines'];print(s['version'],e['colmap'],e['brush'],e['media']);assert e['colmap'] and e['brush'] and e['media']"
           curl -sf -X POST -H "Content-Type: application/json" -d '{"lang":"ko"}' http://127.0.0.1:8797/api/lang | grep -q '"ko"'
           curl -sf http://127.0.0.1:8797/ | grep -q '<html lang="ko">'
           curl -sf -X POST -H "Content-Type: application/json" -d '{"lang":"en"}' http://127.0.0.1:8797/api/lang | grep -q '"en"'

@@ -1,6 +1,6 @@
 ImageIO==2.38.2
 altgraph==0.17.5
-av==19.0.2
+av @ https://github.com/harangdrone/H-Spatial-Builds/releases/download/r1/av-19.0.2-cp312-abi3-macosx_12_0_arm64.whl
 bottle==0.13.5
 certifi==2026.11.20
 fast_simplification==0.2.0

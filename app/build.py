@@ -110,27 +110,34 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
     for f in ("LICENSE", "NOTICE"):
         if (ROOT / f).is_file():
             shutil.copy(ROOT / f, home / f)
+    # FFmpeg(PyAV 안) 라이선스 원문 · 빌드 내용 — 하랑드론 빌드(H-Spatial-Builds)의 PyAV 에만 들어 있음. 다른 PyAV 면 빌드를 멈춤
+    import av
+    lic = Path(av.__file__).resolve().parent / "ffmpeg-licenses"
+    if not (lic / "FFMPEG-BUILD.txt").is_file():
+        raise SystemExit("이 PyAV 는 H-Spatial-Builds 빌드가 아닙니다 — app/requirements.txt 대로 다시 설치하세요")
+    shutil.copytree(lic, home / "licenses" / "ffmpeg", dirs_exist_ok=True)
     return app, home
 
 
+def check_bundle(app: Path):
+    """넣어도 되는 부품만 들어 있는지(scripts/check_bundle.py) — 걸리면 빌드를 멈춤. 설치 파일을 만들기 전에 부름."""
+    subprocess.check_call([sys.executable, str(ROOT / "scripts" / "check_bundle.py"), str(app)])
+
+
 def bundle_engines(home: Path):
-    """COLMAP(공식) · Brush(하랑드론 포크 릴리스)를 받아 engines/ 에 (윈도: NVIDIA GPU 버전 — NVIDIA 가 없으면 프로그램이 CPU 로 돌림)."""
+    """COLMAP · hs-media(H-Spatial-Builds 릴리스) · Brush(하랑드론 포크 릴리스)를 받아 engines/ 에."""
     sys.path.insert(0, str(HERE))
     import engines
     engines.app_dir = lambda: home                         # 받은 엔진을 만들 프로그램 폴더에 풀도록
-    engines.has_nvidia = lambda: True                      # 설치 파일에는 GPU 버전(없는 컴퓨터는 CPU 로 실행)
+    for k in ("HD_COLMAP", "HD_BRUSH", "HD_MEDIA"):        # 빌드하는 컴퓨터의 시험용 설정을 따라가지 않게
+        os.environ.pop(k, None)
     engines.install_engines()
     if engines.INSTALL["state"] != "done":
         raise SystemExit("엔진 받기 실패: " + str(engines.INSTALL["error"]))
-    # COLMAP 배포판의 시험용 프로그램(*_test)은 쓰지 않으므로 뺌 (설치 파일 크기·압축 메모리)
-    removed = 0
-    for f in list((home / "engines" / "colmap").rglob("*_test*")):
-        if f.is_file() and re.search(r"_test(\.exe)?$", f.name):
-            f.unlink(); removed += 1
-    print("COLMAP 시험용 프로그램", removed, "개 뺌")
-    c, b = engines.find_colmap(), engines.find_brush()
-    print("COLMAP:", c, "\nBrush :", b)
-    if not c or not b:
+    e = home / "engines"
+    c, b, m = engines.find_colmap(), engines.find_brush(), engines.find_media()
+    print("COLMAP:", c, "\nBrush :", b, "\nhs-media:", m)
+    if not all(x and Path(x).resolve().is_relative_to(e.resolve()) for x in (c, b, m)):   # 이 컴퓨터에 깔린 다른 COLMAP 을 집지 않게
         raise SystemExit("엔진을 찾지 못했습니다")
     return c, b
 
@@ -234,7 +241,7 @@ def fetch_packages(out: Path, target: str | None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--engines", action="store_true", help="COLMAP · Brush 를 넣음")
+    ap.add_argument("--engines", action="store_true", help="COLMAP · Brush · hs-media 를 넣음")
     ap.add_argument("--brush-src", action="store_true", help="(개발용) Brush 를 하랑드론 포크 소스에서 직접 빌드해 넣음(릴리스 대신, HD_BRUSH_REF)")
     ap.add_argument("--installer", action="store_true", help="설치 파일(윈도 .exe · 맥 .dmg)까지")
     ap.add_argument("--models", action="store_true", help="자동 분류 모델(약 880 MB)도 engines/seg 에 넣음")
@@ -258,6 +265,7 @@ def main():
         sys.path.insert(0, str(RECON))
         import hd_segment
         hd_segment.download_models(home / "engines" / "seg")
+    check_bundle(app)
     if a.installer:
         if IS_WIN:
             inno_setup(app, dist, ver, build)
