@@ -163,7 +163,7 @@ def windows_notices(app: Path, out: Path):
 
 
 # 빌드에만 쓰고 설치 파일에 들어가지 않는 것. PyInstaller 는 부트로더 · 실행 시 훅이 들어가므로 글을 넣음
-BUILD_ONLY = {"altgraph", "macholib", "pefile", "pywin32-ctypes", "pip", "wheel"}
+BUILD_ONLY = {"altgraph", "macholib", "pefile", "pywin32-ctypes", "pip", "wheel", "pyinstaller-hooks-contrib"}   # 앱에 파일이 없는 것
 # 휠에 라이선스 글이 없는 패키지 가운데, 같은 프로젝트의 다른 패키지 글을 쓰는 것 — (이름, 버전) → 글이 든 패키지 이름.
 # 버전이 바뀌면 빌드가 멈춤: 새 버전의 휠 · 저장소를 다시 확인하고 고칠 것.
 SAME_PROJECT = {("pyobjc-core", "13.1"): "pyobjc-framework-Cocoa", ("pyobjc-framework-Security", "13.1"): "pyobjc-framework-Cocoa",
@@ -247,7 +247,9 @@ def python_licenses(out: Path):
 
 def check_bundle(app: Path):
     """넣어도 되는 부품만 들어 있는지(scripts/check_bundle.py) — 걸리면 빌드를 멈춤. 설치 파일을 만들기 전에 부름."""
-    subprocess.check_call([sys.executable, str(ROOT / "scripts" / "check_bundle.py"), "--notices", str(app)])
+    # HD_RELEASE=1: 넘겨줄 묶음 — 개인 폴더 경로가 든 파일 · 시험 빌드 엔진이 있으면 멈춤
+    extra = ["--release"] if os.environ.get("HD_RELEASE") == "1" else []
+    subprocess.check_call([sys.executable, str(ROOT / "scripts" / "check_bundle.py"), "--notices", *extra, str(app)])
 
 
 def bundle_engines(home: Path):

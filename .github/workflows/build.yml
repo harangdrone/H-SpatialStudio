@@ -51,6 +51,7 @@ jobs:
         working-directory: app
         env:
           PYTHONIOENCODING: utf-8
+          HD_RELEASE: "1"
         run: python build.py --engines --installer
       - name: Smoke test (engines run, server answers)
         shell: bash

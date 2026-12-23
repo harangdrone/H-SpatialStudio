@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that a built program folder contains only the allowed third-party components.
 
-    python tools/check_bundle.py [--licenses] [--no-local-paths] [--notices] <folder> [<folder> ...]
+    python tools/check_bundle.py [--licenses] [--no-local-paths] [--notices] [--release] <folder> [<folder> ...]
 
 Run at the end of every build, before anything is uploaded. It fails (exit code 1) when
   - a native library is not on the allowed list below (a new one must be reviewed and added on purpose),
@@ -214,6 +214,27 @@ def check_pyz(root: Path) -> list:
     return bad if found else bad + ["no module archive found in the executable"]
 
 
+# --release: account names of the machines that built the files we take as they are (Python, wheels, hosted CI runners).
+# A home-folder path with any other name means a file was built on somebody's own machine.
+KNOWN_BUILDERS = {"runner", "runneradmin", "cloudtest", "sysadmin", "ronald", "barney", "user", "shared", "vsts", "vssadministrator", "buildbot"}
+HOME_RE = re.compile(rb"(?:/Users/|/home/|[A-Za-z]:[\\/]Users[\\/])([A-Za-z0-9_.-]{1,32})[\\/]")
+
+
+def check_release(root: Path) -> list:
+    """For a package that is going to be handed out: no path of a personal home folder, no engine marked as a test build."""
+    bad = []
+    for f in sorted(root.rglob("*")):
+        if not f.is_file() or f.is_symlink():
+            continue
+        data = f.read_bytes()
+        names = {m.group(1).decode().lower() for m in HOME_RE.finditer(data)} - KNOWN_BUILDERS
+        if names:
+            bad.append(f"home-folder path of an unknown build account ({len(names)} name(s)) in {f.relative_to(root)}")
+        if f.name == "SOURCE.txt" and b"not a release" in data:
+            bad.append(f"test build, not a release: {f.relative_to(root)}")
+    return bad
+
+
 def check_notices(root: Path) -> list:
     """Every native file outside engines/ must be covered by a license text in the program folder."""
     homes = [p.parent.parent for p in root.rglob("licenses/python") if p.is_dir()]
@@ -245,8 +266,8 @@ def check_notices(root: Path) -> list:
 
 
 def main(argv):
-    need_licenses, paths, notices = "--licenses" in argv, "--no-local-paths" in argv, "--notices" in argv
-    argv = [x for x in argv if x not in ("--licenses", "--no-local-paths", "--notices")]
+    need_licenses, paths, notices, release = "--licenses" in argv, "--no-local-paths" in argv, "--notices" in argv, "--release" in argv
+    argv = [x for x in argv if x not in ("--licenses", "--no-local-paths", "--notices", "--release")]
     if not argv:
         print(__doc__)
         return 2
@@ -258,6 +279,8 @@ def main(argv):
             code = 1
             continue
         bad = check(root, paths)
+        if release:
+            bad += check_release(root)
         if notices:
             bad += check_notices(root)
             bad += check_pyz(root)
