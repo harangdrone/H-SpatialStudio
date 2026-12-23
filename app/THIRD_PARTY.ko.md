@@ -29,6 +29,8 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드이며 Apache Li
 | fast-simplification | 메시: 면 수 줄이기 | MIT |
 | ONNX Runtime (윈도: onnxruntime-gpu 1.26, CUDA 12 판) | 자동 분류: 모델 실행 | MIT — 고지는 onnxruntime/ThirdPartyNotices.txt. NVIDIA CUDA · cuDNN 은 넣지 않음, 사용자가 깔면 NVIDIA 약관에 따라 씀 |
 | PyAV 19.0.2 + FFmpeg 9.0.2 — 하랑드론이 직접 빌드([H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | 영상 프레임 읽기(H.265 제외) | PyAV: BSD-3-Clause. FFmpeg: LGPL-2.1 이상 — 공식 소스 그대로(https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz), 동적 연결(av 폴더의 라이브러리를 같은 버전의 다른 빌드로 바꿀 수 있음), 인코더와 H.265 · H.266 해독기 없이 빌드. 라이선스 원문과 빌드 옵션: licenses/ffmpeg |
+| proxy_tools 0.1.0 | pywebview 가 씀 | BSD-3-Clause |
+| certifi | 내려받기용 루트 인증서 | MPL-2.0 — 고치지 않고 씀. 버전과 소스 주소는 licenses/python/MPL-2.0-SOURCES.txt |
 | pywebview | 프로그램 창 | BSD-3-Clause (윈도: Microsoft Edge WebView2 · pythonnet MIT / 맥: pyobjc MIT) |
 | three.js 0.180 | 내장 뷰어 | MIT (ui/vendor/LICENSE-three.txt) |
 | Spark | 내장 뷰어 3DGS 그리기 | MIT (ui/vendor/LICENSE-spark.txt) |

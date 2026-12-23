@@ -29,6 +29,8 @@ The H-Spatial Studio program itself is H-Spatial (Harang Drone) code, licensed u
 | fast-simplification | Mesh: reducing the face count | MIT |
 | ONNX Runtime (Windows: onnxruntime-gpu 1.26, CUDA 12 build) | Auto classification: running the models | MIT — notices in onnxruntime/ThirdPartyNotices.txt. NVIDIA CUDA and cuDNN are not included; if the user installs them, they are used under NVIDIA's own terms |
 | PyAV 19.0.2 with FFmpeg 9.0.2 — built by Harang Drone ([H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | Reading video frames (not H.265) | PyAV: BSD-3-Clause. FFmpeg: LGPL-2.1-or-later — unchanged official source (https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz), linked dynamically (the libraries in the av folder can be replaced by another build of the same version), built without encoders and without H.265/H.266 decoders. License texts and the exact build options: licenses/ffmpeg |
+| proxy_tools 0.1.0 | Used by pywebview | BSD-3-Clause |
+| certifi | Root certificates for downloads | MPL-2.0 — unmodified; version and source address in licenses/python/MPL-2.0-SOURCES.txt |
 | pywebview | Program window | BSD-3-Clause (Windows: Microsoft Edge WebView2 · pythonnet MIT / macOS: pyobjc MIT) |
 | three.js 0.180 | Built-in viewer | MIT (ui/vendor/LICENSE-three.txt) |
 | Spark | 3DGS rendering in the built-in viewer | MIT (ui/vendor/LICENSE-spark.txt) |

@@ -122,13 +122,17 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
 
 # 빌드에만 쓰고 설치 파일에 들어가지 않는 것. PyInstaller 는 부트로더 · 실행 시 훅이 들어가므로 글을 넣음
 BUILD_ONLY = {"altgraph", "macholib", "pefile", "pywin32-ctypes", "pip", "wheel"}
-SAME_PROJECT = {"pyobjc"}                               # 패키지마다 글을 넣지 않고 한 패키지에만 넣는 프로젝트
+# 휠에 라이선스 글이 없는 패키지 가운데, 같은 프로젝트의 다른 패키지 글을 쓰는 것 — (이름, 버전) → 글이 든 패키지 이름.
+# 버전이 바뀌면 빌드가 멈춤: 새 버전의 휠 · 저장소를 다시 확인하고 고칠 것.
+SAME_PROJECT = {("pyobjc-core", "13.1"): "pyobjc-framework-Cocoa", ("pyobjc-framework-Security", "13.1"): "pyobjc-framework-Cocoa",
+                ("pyobjc-framework-UniformTypeIdentifiers", "13.1"): "pyobjc-framework-Cocoa"}
 LIC_NAME = re.compile(r"^(licen[sc]e|copying|notice|authors|copyright|third.?party)", re.I)
 
 
 def python_licenses(out: Path):
     """빌드 파이썬에 깔린 패키지(빌드 도구 빼고)의 라이선스 글을 설치 폴더 licenses/python/<패키지>-<버전>/ 에 그대로 복사,
-    Python 자체의 LICENSE.txt 도. 글이 하나도 없는 패키지가 있으면 빌드를 멈춤(고지 없이 배포하지 않음)."""
+    Python 자체의 LICENSE.txt 도. 글이 없는 패키지는 메타데이터만 보고 표준 글을 넣지 않고 빌드를 멈춤 — 소스 · 저장소를 확인한 것만 예외 목록(SAME_PROJECT ·
+    app/license-texts/python/)에 버전과 함께 올림."""
     from importlib import metadata
     out.mkdir(parents=True, exist_ok=True)
     missing, n, later, done = [], 0, [], {}
@@ -160,19 +164,14 @@ def python_licenses(out: Path):
             shutil.copy(src, dst / as_name)
         done[name] = dst
         n += 1
-    for name, d, dst in later:                             # 글이 들어 있지 않은 패키지
-        family = name.lower().split("-")[0]
-        same = next((v for k, v in sorted(done.items()) if k.lower().split("-")[0] == family and family in SAME_PROJECT), None)
-        lic = (d.metadata.get("License-Expression") or d.metadata.get("License") or "").strip()
-        std = HERE / "license-texts" / f"{lic}.txt"
-        if same:                                           # 같은 프로젝트의 다른 패키지에 든 글(pyobjc-core ← pyobjc-framework-Cocoa)
+    for name, d, dst in later:                             # 글이 들어 있지 않은 패키지 — 소스 · 저장소를 확인해 예외 목록에 올린 것(버전까지 같을 때)만
+        kept = HERE / "license-texts" / "python" / f"{name}-{d.version}"
+        same = done.get(SAME_PROJECT.get((name, d.version), ""))
+        if kept.is_dir():                                  # 저장소에서 받아 둔 글(app/license-texts/python/<패키지>-<버전>/)
+            shutil.copytree(kept, dst, dirs_exist_ok=True)
+        elif same:                                         # 같은 프로젝트의 다른 패키지에 든 글
             shutil.copytree(same, dst, dirs_exist_ok=True)
             (dst / "NOTE.txt").write_text(f"{name} {d.version} ships no license file; the files here are those of {same.name}, a package of the same project.\n", encoding="utf-8")
-        elif std.is_file():                                # 메타데이터에 적힌 라이선스의 표준 글 + 메타데이터의 저자
-            dst.mkdir(exist_ok=True)
-            who = ", ".join(x for x in (d.metadata.get("Author"), d.metadata.get("Author-email"), d.metadata.get("Home-page")) if x)
-            (dst / "LICENSE.txt").write_text(f"{name} {d.version}\nLicense: {lic} (from the package metadata; the package ships no license file)\nAuthor: {who}\n\n"
-                                             + std.read_text(encoding="utf-8"), encoding="utf-8")
         else:
             missing.append(f"{name} {d.version}")
             continue
@@ -184,6 +183,13 @@ def python_licenses(out: Path):
     else:
         (out / f"Python-{sys.version.split()[0]}").mkdir(exist_ok=True)
         shutil.copy(py[0], out / f"Python-{sys.version.split()[0]}" / "LICENSE.txt")
+    mpl = []                                               # MPL-2.0: 고치지 않고 쓰는 패키지의 버전과 그 버전 소스 주소
+    for d in metadata.distributions():
+        lic = " ".join([d.metadata.get("License-Expression") or "", d.metadata.get("License") or ""] + (d.metadata.get_all("Classifier") or []))
+        if re.search(r"MPL|Mozilla Public", lic) and (d.metadata["Name"] or "").lower() not in BUILD_ONLY:
+            mpl.append(f"{d.metadata['Name']} {d.version}: https://pypi.org/project/{d.metadata['Name']}/{d.version}/#files")
+    (out / "MPL-2.0-SOURCES.txt").write_text("Packages under the Mozilla Public License 2.0, used unmodified. The source of the version in this program:\n"
+                                             + "".join(f"  {x}\n" for x in sorted(mpl)), encoding="utf-8")
     if missing:
         raise SystemExit("라이선스 글이 없는 패키지: " + ", ".join(missing) + " — 글을 찾아 넣거나 빌드에서 빼세요")
     print(f"파이썬 패키지 라이선스: {n}개 패키지 → {out}")
