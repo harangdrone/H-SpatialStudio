@@ -151,7 +151,7 @@ BY_NAME = {  # native file (as base_name gives it) -> patterns, any one of which
     **{n: [PY + "LICENSE.txt"] for n in ("python", "python3", "python312", "libpython3.12")},
     "libcrypto": [PY + "openssl-*"], "libssl": [PY + "openssl-*"], "_ssl": [PY + "openssl-*"], "_hashlib": [PY + "openssl-*"],
     "libffi": [PY + "libffi-*"], "_ctypes": [PY + "libffi-*"], "libsqlite3": [PY + "sqlite-*"], "sqlite3": [PY + "sqlite-*"], "_sqlite3": [PY + "sqlite-*"],
-    "liblzma": [PY + "xz-*"], "_lzma": [PY + "xz-*"], "_bz2": [PY + "bzip2-*"], "libmpdec": [PY + "mpdecimal-*"], "_decimal": [PY + "mpdecimal-*"],
+    "_lzma": [PY + "xz-*"], "_bz2": [PY + "bzip2-*"], "libmpdec": [PY + "mpdecimal-*"], "_decimal": [PY + "mpdecimal-*"],
     "libexpat": [PY + "expat-*"], "pyexpat": [PY + "expat-*"], "_elementtree": [PY + "expat-*"], "zlib1": [PY + "zlib-*"], "zlib": [PY + "zlib-*"],
     **{n: ["licenses/microsoft-visual-cpp-runtime.txt"] for n in ("vcruntime140", "vcruntime140_1", "vcruntime140_threads", "msvcp140", "msvcp140_1",
                                                                  "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "msvcp140-", "concrt140", "vcomp140", "ucrtbase")},
@@ -160,7 +160,7 @@ BY_NAME = {  # native file (as base_name gives it) -> patterns, any one of which
     "libgcc_s_seh": ["licenses/ffmpeg/**/COPYING.RUNTIME"], "libwinpthread": ["licenses/ffmpeg/**/COPYING.MinGW-w64-runtime.txt"],
     **{n: [f"licenses/python/{d}-*/*" for d in PILLOW] for n in ("libjpeg", "libpng16", "libtiff", "libwebp", "libwebpmux", "libwebpdemux", "libsharpyuv", "liblcms2",
                                                                  "libopenjp2", "libfreetype", "libharfbuzz", "libbrotlicommon", "libbrotlidec", "libxcb", "libxau", "libavif",
-                                                                 "libz.1.3.1.zlib-ng")},
+                                                                 "libz.1.3.1.zlib-ng", "liblzma")},
     **{n: ["licenses/python/numpy-*/*", "licenses/python/scipy-*/*"] for n in ("libopenblas", "libscipy_openblas", "libscipy_openblas64_")},
     **{n: ["licenses/python/onnxruntime*/*"] for n in ("libonnxruntime", "onnxruntime", "onnxruntime_providers_shared", "onnxruntime_providers_cuda",
                                                        "onnxruntime_pybind11_state", "libonnxruntime_providers_shared", "directml")},
@@ -170,6 +170,48 @@ BY_NAME = {  # native file (as base_name gives it) -> patterns, any one of which
     **{n: ["licenses/python/pywin32-*/*"] for n in ("pywintypes312", "pythoncom312", "mfc140u", "_win32sysloader")},
     "_cffi_backend": ["licenses/python/cffi-*/*"],
 }
+
+
+# Top-level Python modules that may be inside the executable (its PYZ archive), besides the standard library and the
+# program's own modules (the .py files next to this script's repository, in app/ and recon/).
+PYZ_OK = {"numpy", "scipy", "skimage", "PIL", "av", "onnxruntime", "webview", "fast_simplification", "flatbuffers", "packaging", "certifi", "bottle",
+          "proxy_tools", "typing_extensions", "setuptools", "pkg_resources", "_distutils_hack", "lazy_loader", "networkx", "tifffile", "imageio",
+          "google", "objc", "PyObjCTools", "Foundation", "AppKit", "CoreFoundation", "WebKit", "Quartz", "Security", "UniformTypeIdentifiers",
+          "clr", "clr_loader", "pythonnet", "cffi", "pycparser", "win32", "win32com", "win32api", "win32con", "pywintypes", "pythoncom", "pywin32_system32",
+          "_win32typing", "winerror", "hs_ext"}
+PYZ_NEVER = {"PyInstaller", "altgraph", "macholib", "pefile", "win32ctypes"}      # build tools under the GPL or only needed for building
+
+
+def check_pyz(root: Path) -> list:
+    """The Python modules packed into the executable: only the standard library, the program and the allowed packages."""
+    import sys
+    try:
+        from PyInstaller.archive.readers import CArchiveReader
+    except ImportError:
+        return ["cannot read the modules inside the executable: PyInstaller is not installed here"]
+    repo = Path(__file__).resolve().parent.parent
+    own = {f.stem for d in ("app", "recon") for f in (repo / d).glob("*.py")} | {"studio"}
+    bad, found = [], False
+    for exe in sorted(root.rglob("HSpatialStudio*")):
+        if not exe.is_file() or exe.suffix not in ("", ".exe"):
+            continue
+        try:
+            arc = CArchiveReader(str(exe))
+        except Exception:  # noqa: BLE001  (not a PyInstaller executable)
+            continue
+        for name, entry in arc.toc.items():
+            if entry[4] != "z":
+                continue
+            found = True
+            tops = {n.split(".")[0] for n in arc.open_embedded_archive(name).toc}
+            for t in sorted(tops):
+                if t in PYZ_NEVER:
+                    bad.append(f"build tool inside the executable: Python module {t}")
+                elif not (t in sys.stdlib_module_names or t in own or t in PYZ_OK or t.startswith(("pyi_", "pyimod", "_pyi", "_sysconfigdata"))):
+                    bad.append(f"Python module inside the executable is not on the allowed list: {t}")
+            deep = sorted(n for n in arc.open_embedded_archive(name).toc if n.startswith("webview.__pyinstaller"))
+            bad += [f"build file inside the executable: Python module {n}" for n in deep]
+    return bad if found else bad + ["no module archive found in the executable"]
 
 
 def check_notices(root: Path) -> list:
@@ -218,6 +260,7 @@ def main(argv):
         bad = check(root, paths)
         if notices:
             bad += check_notices(root)
+            bad += check_pyz(root)
         if need_licenses:
             have = {f.name.lower() for f in (root / "licenses").glob("*")}
             bad += [f"license text is missing: licenses/{n}" for n in REQUIRED_COLMAP if n.lower() not in have]

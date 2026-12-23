@@ -130,7 +130,7 @@ def gpu_total_gb() -> float | None:
 # upstream 고정 커밋 + 사진별 밝기·색 보정 + 3D 필터 중복 수정·화면 크기 분할 0.3(dev.2) + 큰 사진 노출 보정 장치 손실 수정(dev.3) + 메모리 지키기·체크포인트·이어서 학습(dev.4). 버전은 BRUSH_TAG 하나로 관리(포크 저장소 CHANGES.md 참고).
 COLMAP_TAG = "4.2.1"
 BUILDS_REPO, BUILDS_TAG = "harangdrone/H-Spatial-Builds", "r1"
-BRUSH_REPO, BRUSH_TAG = "harangdrone/H-Spatial-Brush", "hs-v1.0.0-dev.4"
+BRUSH_REPO, BRUSH_TAG = "harangdrone/H-Spatial-Brush", "hs-v1.0.0-dev.5"
 
 
 TARGETS = ("win-cuda", "win-cpu", "mac-arm64")

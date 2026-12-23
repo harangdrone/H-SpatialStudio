@@ -78,7 +78,8 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
            "--hidden-import", "hd_mesh", "--hidden-import", "hd_holes", "--hidden-import", "hd_texture", "--hidden-import", "hd_segment",
            "--hidden-import", "extensions", "--hidden-import", "hd_net", "--hidden-import", "certifi", "--collect-data", "certifi",
            "--collect-submodules", "skimage.measure", "--collect-all", "fast_simplification", "--collect-all", "onnxruntime",
-           "--exclude-module", "scipy.odr", "--exclude-module", "curses", "--exclude-module", "_curses", "--exclude-module", "_curses_panel", "--exclude-module", "readline", "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
+           "--exclude-module", "PyInstaller", "--exclude-module", "altgraph", "--exclude-module", "macholib", "--exclude-module", "pefile",
+           "--exclude-module", "win32ctypes", "--exclude-module", "webview.__pyinstaller", "--exclude-module", "scipy.odr", "--exclude-module", "curses", "--exclude-module", "_curses", "--exclude-module", "_curses_panel", "--exclude-module", "readline", "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
            "--distpath", str(dist), "--workpath", str(build), "--specpath", str(build), str(HERE / "studio.py")]
     if IS_MAC:
         cmd += ["--osx-bundle-identifier", "com.hspatial.studio"]
@@ -221,8 +222,13 @@ def python_licenses(out: Path):
         (out / f"Python-{sys.version.split()[0]}").mkdir(exist_ok=True)
         shutil.copy(py[0], out / f"Python-{sys.version.split()[0]}" / "LICENSE.txt")
         # Python 에 딸려 오는 라이브러리(OpenSSL · SQLite · libffi · expat · mpdecimal · zlib · bzip2 · xz)의 글 — 각 프로젝트에서 받아 둔 것
+        ver = sys.version.split()[0]
+        rst = HERE / "license-texts" / "python-runtime" / f"python-{ver}-license.rst"
+        if not rst.is_file():                              # Python 에 포함된 다른 코드(Mersenne Twister · 소켓 · SipHash 등)의 고지 — 그 버전의 Doc/license.rst
+            missing.append(f"Python {ver} 의 Doc/license.rst (app/license-texts/python-runtime/{rst.name})")
         for f in sorted((HERE / "license-texts" / "python-runtime").iterdir()):
-            shutil.copy(f, out / f"Python-{sys.version.split()[0]}" / f.name)
+            if not f.name.startswith("python-") or f == rst:
+                shutil.copy(f, out / f"Python-{ver}" / f.name)
     mpl = []                                               # MPL-2.0: 고치지 않고 쓰는 패키지의 버전과 그 버전 소스 주소
     for d in metadata.distributions():
         lic = " ".join([d.metadata.get("License-Expression") or "", (d.metadata.get("License") or "")[:60]] + (d.metadata.get_all("Classifier") or []))

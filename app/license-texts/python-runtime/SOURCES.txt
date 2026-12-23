@@ -3,6 +3,7 @@ libffi-LICENSE.txt: https://github.com/libffi/libffi LICENSE at v3.4.4 (commit f
 expat-COPYING.txt: https://github.com/libexpat/libexpat expat/COPYING at R_2_5_0 (commit 654d2de0da85662fcc7644a7acd7c2dd2cfb21f0)
 zlib-LICENSE.txt: https://github.com/madler/zlib README (the part from 'Copyright notice:') at v1.2.12 (commit 21767c654d31d2dccdde4330529775c6c5fd5389)
 sqlite-LICENSE.md: https://github.com/sqlite/sqlite LICENSE.md at version-3.43.1 (commit f1f6a0bba16895215150081e55dda0d960494773)
-xz-COPYING.txt: https://github.com/tukaani-project/xz COPYING at v5.4.4 (commit 03c51c5c08fe3579d8bbc8eea8251a1128001330)
 bzip2-LICENSE.txt: https://sourceware.org/git/bzip2.git LICENSE at bzip2-1.0.8
 mpdecimal-LICENSE.txt: the libmpdec section of Doc/license.rst of Python 3.12 (https://docs.python.org/3.12/license.html#libmpdec)
+xz-COPYING.txt: https://github.com/tukaani-project/xz COPYING at v5.2.3 (commit 3d566cd519017eee1a400e7961ff14058dfaf33c) — the version inside Python 3.12.1 for macOS
+python-3.12.1-license.rst: https://github.com/python/cpython Doc/license.rst at v3.12.1 (commit 2305ca51448552542b2414186252123a8dc87db7)
