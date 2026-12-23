@@ -116,7 +116,77 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
     if not (lic / "FFMPEG-BUILD.txt").is_file():
         raise SystemExit("이 PyAV 는 H-Spatial-Builds 빌드가 아닙니다 — app/requirements.txt 대로 다시 설치하세요")
     shutil.copytree(lic, home / "licenses" / "ffmpeg", dirs_exist_ok=True)
+    python_licenses(home / "licenses" / "python")
     return app, home
+
+
+# 빌드에만 쓰고 설치 파일에 들어가지 않는 것. PyInstaller 는 부트로더 · 실행 시 훅이 들어가므로 글을 넣음
+BUILD_ONLY = {"altgraph", "macholib", "pefile", "pywin32-ctypes", "pip", "wheel"}
+SAME_PROJECT = {"pyobjc"}                               # 패키지마다 글을 넣지 않고 한 패키지에만 넣는 프로젝트
+LIC_NAME = re.compile(r"^(licen[sc]e|copying|notice|authors|copyright|third.?party)", re.I)
+
+
+def python_licenses(out: Path):
+    """빌드 파이썬에 깔린 패키지(빌드 도구 빼고)의 라이선스 글을 설치 폴더 licenses/python/<패키지>-<버전>/ 에 그대로 복사,
+    Python 자체의 LICENSE.txt 도. 글이 하나도 없는 패키지가 있으면 빌드를 멈춤(고지 없이 배포하지 않음)."""
+    from importlib import metadata
+    out.mkdir(parents=True, exist_ok=True)
+    missing, n, later, done = [], 0, [], {}
+    for d in sorted(metadata.distributions(), key=lambda d: (d.metadata["Name"] or "").lower()):
+        name = d.metadata["Name"] or ""
+        if not name or name.lower().replace("_", "-") in BUILD_ONLY or name.lower() == "hs-ext":
+            continue
+        got = []
+        for f in d.files or []:
+            parts = f.parts
+            if not parts or not parts[0].endswith((".dist-info", ".egg-info")):
+                continue
+            if LIC_NAME.match(parts[-1]) or "licenses" in parts[1:-1] or "license_files" in parts[1:-1]:
+                src = Path(d.locate_file(f))
+                if src.is_file():
+                    got.append((src, "_".join(parts[1:])))
+        if not got:                                    # 패키지 폴더 맨 위에 둔 글(onnxruntime 의 LICENSE · ThirdPartyNotices.txt)
+            tops = {f.parts[0] for f in d.files or [] if len(f.parts) > 1 and not f.parts[0].endswith((".dist-info", ".egg-info", ".data"))}
+            for t in sorted(tops):
+                td = Path(d.locate_file(t))
+                if td.is_dir():
+                    got += [(f, f"{t}_{f.name}") for f in sorted(td.iterdir()) if f.is_file() and LIC_NAME.match(f.name)]
+        dst = out / f"{name}-{d.version}"
+        if not got:
+            later.append((name, d, dst))
+            continue
+        dst.mkdir(exist_ok=True)
+        for src, as_name in got:
+            shutil.copy(src, dst / as_name)
+        done[name] = dst
+        n += 1
+    for name, d, dst in later:                             # 글이 들어 있지 않은 패키지
+        family = name.lower().split("-")[0]
+        same = next((v for k, v in sorted(done.items()) if k.lower().split("-")[0] == family and family in SAME_PROJECT), None)
+        lic = (d.metadata.get("License-Expression") or d.metadata.get("License") or "").strip()
+        std = HERE / "license-texts" / f"{lic}.txt"
+        if same:                                           # 같은 프로젝트의 다른 패키지에 든 글(pyobjc-core ← pyobjc-framework-Cocoa)
+            shutil.copytree(same, dst, dirs_exist_ok=True)
+            (dst / "NOTE.txt").write_text(f"{name} {d.version} ships no license file; the files here are those of {same.name}, a package of the same project.\n", encoding="utf-8")
+        elif std.is_file():                                # 메타데이터에 적힌 라이선스의 표준 글 + 메타데이터의 저자
+            dst.mkdir(exist_ok=True)
+            who = ", ".join(x for x in (d.metadata.get("Author"), d.metadata.get("Author-email"), d.metadata.get("Home-page")) if x)
+            (dst / "LICENSE.txt").write_text(f"{name} {d.version}\nLicense: {lic} (from the package metadata; the package ships no license file)\nAuthor: {who}\n\n"
+                                             + std.read_text(encoding="utf-8"), encoding="utf-8")
+        else:
+            missing.append(f"{name} {d.version}")
+            continue
+        n += 1
+    py = [p for p in (Path(sys.base_prefix) / "LICENSE.txt", Path(sys.base_prefix) / "lib" / f"python{sys.version_info[0]}.{sys.version_info[1]}" / "LICENSE.txt",
+                      Path(sys.base_prefix) / "LICENSE") if p.is_file()]
+    if not py:
+        missing.append("Python (LICENSE.txt)")
+    else:
+        (out / f"Python-{sys.version.split()[0]}").mkdir(exist_ok=True)
+        shutil.copy(py[0], out / f"Python-{sys.version.split()[0]}" / "LICENSE.txt")
+    if missing:
+        raise SystemExit("라이선스 글이 없는 패키지: " + ", ".join(missing) + " — 글을 찾아 넣거나 빌드에서 빼세요")
+    print(f"파이썬 패키지 라이선스: {n}개 패키지 → {out}")
 
 
 def check_bundle(app: Path):
