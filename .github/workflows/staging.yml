@@ -1,0 +1,80 @@
+name: Staging build
+
+# Windows installer for testing before a release. Runs only in a private copy of this repository, by hand.
+# The installer is attached to a draft release (not kept as an Actions artifact).
+on:
+  workflow_dispatch:
+    inputs:
+      brush_run:
+        description: "Run id of the H-Spatial-Brush release workflow to take the engine package from (empty: the released tag)"
+        required: false
+        default: ""
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Private repository only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          P="$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)"
+          [ "$P" = "true" ] || { echo "this workflow runs only in a private repository"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python packages
+        run: python -m pip install --upgrade pip -r app/requirements.txt pyinstaller
+      - name: Unit tests
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -m unittest discover tests -v
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Engine package from a workflow run
+        if: inputs.brush_run != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.BRUSH_READ_TOKEN || github.token }}
+        run: |
+          mkdir -p packages
+          gh run download "${{ inputs.brush_run }}" -R harangdrone/H-Spatial-Brush -n hs-brush-cli-x86_64-pc-windows-msvc -D packages
+          ls -la packages
+          echo "HD_PACKAGES=$(cygpath -w "$PWD/packages")" >> "$GITHUB_ENV"
+      - name: Build (with engines)
+        working-directory: app
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python build.py --engines --installer
+      - name: Smoke test
+        shell: bash
+        run: |
+          H=dist/HSpatialStudio; EXE=$H/HSpatialStudio.exe
+          C=$(ls $H/engines/colmap/bin/colmap.exe); "$C" help | head -3 || true
+          B=$(find $H/engines/brush -iname 'brush-cli*' -type f | head -1); "$B" --help > brush_help.txt; grep -q -- "--exposure-compensation" brush_help.txt
+          "$EXE" --no-window --port 8797 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8797/api/state > state.json && break; sleep 1; done
+          python -c "import json;s=json.load(open('state.json',encoding='utf-8'));e=s['engines'];print(s['version'],e['colmap'],e['brush'],e['media']);assert e['colmap'] and e['brush'] and e['media']"
+          curl -sf http://127.0.0.1:8797/ -o index.html && grep -q "H-Spatial Studio" index.html
+      - name: List of files and license texts
+        shell: bash
+        run: |
+          (cd dist/HSpatialStudio && find . -type f | sort) > dist/files.txt
+          (cd dist/HSpatialStudio && tar -cf ../licenses.tar licenses engines/*/licenses engines/brush/*.txt engines/brush/*.html 2>/dev/null || true)
+      - name: Draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="staging-${GITHUB_RUN_NUMBER}"
+          F=$(ls dist/HSpatialStudio-Setup-*.exe)
+          sha256sum "$F" > "$F.sha256"
+          gh release create "$TAG" --draft --title "Staging build $GITHUB_RUN_NUMBER ($GITHUB_SHA)" --notes "For testing only. Commit $GITHUB_SHA." --target "$GITHUB_SHA"
+          gh release upload "$TAG" "$F" "$F.sha256" dist/files.txt dist/licenses.tar

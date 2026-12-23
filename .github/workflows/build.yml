@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.repository == 'harangdrone/H-SpatialStudio'    # a copy of the repository does not build or publish
     strategy:
       fail-fast: false
       matrix:
