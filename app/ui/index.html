@@ -40,6 +40,9 @@ select{background:var(--bg2);border:1px solid var(--line2);color:var(--t1);borde
 /* '?' — 누르면 그 자리에 짧은 설명 */
 .q{width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--t3);font-size:12px;font-weight:700}.q:hover,.q.on{background:var(--acs);color:var(--ac)}
 .help{margin:6px 0 4px;padding:10px 12px;border-radius:9px;background:var(--acs);color:var(--t2);font-size:12px;line-height:1.6;font-weight:400}.help b{color:var(--t1)}
+/* 사용 설명서 링크 — 누를 때만 브라우저로 엶. 오프라인이면(.noman) 숨김 */
+.man{display:inline;padding:0;border:0;background:none;color:var(--ac);font:inherit;text-align:left}.man:hover{background:none;text-decoration:underline}.help .man{display:block;margin-top:6px}
+.manlist{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:13px}.manoff{display:none}.noman .man,.noman .manlist{display:none!important}.noman .manoff{display:block}
 .card{border:1px solid var(--line2);border-radius:12px;padding:14px;margin-bottom:16px;background:var(--bg2)}
 .drop{border:1.5px dashed var(--line2);border-radius:12px;padding:18px 12px;text-align:center;background:var(--bg2);transition:border-color .15s,background .15s}
 .drop .big{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;margin-bottom:12px}.drop .big svg{width:20px;height:20px;color:var(--ac)}
@@ -103,9 +106,10 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
       <div class="row" id="engBtns"><button class="accent" id="btnEng" data-en="Download engines">엔진 받기</button><button id="btnEngDir" data-en="Install from folder">폴더에서 설치</button></div>
       <div class="hint" id="engState"></div>
       <details id="engMore"><summary><i data-i="chevronRight"></i><span data-en="What is downloaded">무엇을 받나요</span></summary><div class="hint" id="engFiles"></div></details>
+      <div class="hint" data-man="studio-engines" style="margin-top:8px"></div>
     </section>
     <h2><span data-en="Photos · videos">사진 · 영상</span> <button class="q" data-q="qIn">?</button></h2>
-    <div class="help" id="qIn" hidden data-en="&lt;b&gt;Photos&lt;/b&gt; JPG · PNG · TIFF · DNG, 10 or more&lt;br&gt;&lt;b&gt;Videos&lt;/b&gt; MP4 · MOV&lt;br&gt;&lt;b&gt;360°&lt;/b&gt; photos, videos and raw recordings (.insv · .OSV)&lt;br&gt;Mixing them is fine, but if there are raw 360 recordings, only those are used. iPhone HEIC photos cannot be read; convert them to JPG.&lt;br&gt;If the photos or videos have GPS, the result is placed at its real position on the map."><b>사진</b> JPG · PNG · TIFF · DNG, 10장 이상<br><b>영상</b> MP4 · MOV<br><b>360도</b> 사진 · 영상 · 원본(.insv · .OSV)<br>섞어서 넣어도 됩니다. 단, 360도 원본이 있으면 그것만 씁니다. 아이폰 HEIC 사진은 읽지 못하니 JPG 로 바꿔 넣으세요.<br>GPS 가 있는 사진 · 영상이면 결과가 지도 위 제자리에 놓입니다.</div>
+    <div class="help" id="qIn" data-man="studio-inputs" hidden data-en="&lt;b&gt;Photos&lt;/b&gt; JPG · PNG · TIFF · DNG, 10 or more&lt;br&gt;&lt;b&gt;Videos&lt;/b&gt; MP4 · MOV&lt;br&gt;&lt;b&gt;360°&lt;/b&gt; photos, videos and raw recordings (.insv · .OSV)&lt;br&gt;Mixing them is fine, but if there are raw 360 recordings, only those are used. iPhone HEIC photos cannot be read; convert them to JPG.&lt;br&gt;If the photos or videos have GPS, the result is placed at its real position on the map."><b>사진</b> JPG · PNG · TIFF · DNG, 10장 이상<br><b>영상</b> MP4 · MOV<br><b>360도</b> 사진 · 영상 · 원본(.insv · .OSV)<br>섞어서 넣어도 됩니다. 단, 360도 원본이 있으면 그것만 씁니다. 아이폰 HEIC 사진은 읽지 못하니 JPG 로 바꿔 넣으세요.<br>GPS 가 있는 사진 · 영상이면 결과가 지도 위 제자리에 놓입니다.</div>
     <div class="drop" id="dropIn">
       <div class="big"><i data-i="upload"></i><span data-en="Drop folders or files here">폴더나 파일을 끌어다 놓기</span></div>
       <div class="row"><button class="sm" id="btnPhotos"><i data-i="folderOpen"></i><span data-en="Select folder">폴더 선택</span></button><button class="sm" id="btnFiles"><i data-i="file"></i><span data-en="Select files">파일 선택</span></button></div>
@@ -115,16 +119,16 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
     <h3 data-en="Site name">현장 이름</h3>
     <input type="text" id="name" placeholder="폴더 이름이 저절로 들어갑니다" data-en-ph="Filled in from the folder name">
     <h3><span data-en="Quality">품질</span><button class="q" data-q="qPre">?</button></h3>
-    <div class="help" id="qPre" hidden></div>
+    <div class="help" id="qPre" data-man="studio-quality" hidden></div>
     <div class="seg" id="presets"></div>
     <h3 data-en="Also make">함께 만들기</h3>
     <div class="opt"><label class="chk"><input type="checkbox" id="mesh" autocomplete="off"><span data-en="Mesh for analysis">분석용 메시</span></label><button class="q" data-q="qMesh">?</button></div>
-    <div class="help" id="qMesh" hidden data-en="A mesh with photo texture (GLB · OBJ) used for sunlight and flood analysis, drone simulator collisions, and volume and section measurement. &lt;b&gt;Its quality is too low to show as a 3D model&lt;/b&gt; — use the 3DGS for that. Processing takes longer.">일조 · 침수 분석, 드론 시뮬레이터 충돌, 부피 · 단면 측정에 쓰는 메시(사진 텍스처, GLB · OBJ)입니다. <b>보여 주는 3D 모델로 쓰기에는 품질이 낮습니다</b> — 그때는 3DGS 를 쓰세요. 시간이 더 걸립니다.</div>
+    <div class="help" id="qMesh" data-man="studio-mesh" hidden data-en="A mesh with photo texture (GLB · OBJ) used for sunlight and flood analysis, drone simulator collisions, and volume and section measurement. &lt;b&gt;Its quality is too low to show as a 3D model&lt;/b&gt; — use the 3DGS for that. Processing takes longer.">일조 · 침수 분석, 드론 시뮬레이터 충돌, 부피 · 단면 측정에 쓰는 메시(사진 텍스처, GLB · OBJ)입니다. <b>보여 주는 3D 모델로 쓰기에는 품질이 낮습니다</b> — 그때는 3DGS 를 쓰세요. 시간이 더 걸립니다.</div>
     <div class="opt"><label class="chk"><input type="checkbox" id="segment" autocomplete="off"><span data-en="Auto classification">자동 분류</span></label><button class="q" data-q="qSeg">?</button></div>
-    <div class="help" id="qSeg" hidden data-en="Sorts the 3DGS into building, road, vehicle, tree and so on, so each can be coloured or hidden. The first time, the models are downloaded once (about 880 MB).">3DGS 를 건물 · 도로 · 차량 · 나무 등으로 나눠, 종류마다 색으로 보거나 숨길 수 있습니다. 처음 한 번 모델을 받습니다(약 880 MB).</div>
+    <div class="help" id="qSeg" data-man="studio-classify" hidden data-en="Sorts the 3DGS into building, road, vehicle, tree and so on, so each can be coloured or hidden. The first time, the models are downloaded once (about 880 MB).">3DGS 를 건물 · 도로 · 차량 · 나무 등으로 나눠, 종류마다 색으로 보거나 숨길 수 있습니다. 처음 한 번 모델을 받습니다(약 880 MB).</div>
     <details class="adv" id="adv"><summary><i data-i="chevronRight"></i><span data-en="Advanced">고급</span></summary>
       <div id="frameRow" hidden><label class="f" for="frameEvery" data-en="Frame interval for videos">영상에서 사진 뽑는 간격</label>
-        <select id="frameEvery"><option value="" data-en="Auto">자동</option><option value="0.5" data-en="Every 0.5 s">0.5초마다</option><option value="1" data-en="Every 1 s">1초마다</option><option value="2" data-en="Every 2 s">2초마다</option><option value="3" data-en="Every 3 s">3초마다</option></select></div>
+        <select id="frameEvery"><option value="" data-en="Auto">자동</option><option value="0.5" data-en="Every 0.5 s">0.5초마다</option><option value="1" data-en="Every 1 s">1초마다</option><option value="2" data-en="Every 2 s">2초마다</option><option value="3" data-en="Every 3 s">3초마다</option></select><div class="hint" data-man="studio-frame-interval" style="margin-top:4px"></div></div>
       <label class="f" for="out" data-en="Output folder">결과 폴더</label>
       <div class="row"><input type="text" id="out" placeholder="자동 (사진 폴더 옆)" data-en-ph="Auto (next to the photos)"><button class="sm" id="btnOut" data-en="Browse">선택</button></div>
     </details>
@@ -136,6 +140,7 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
     <div class="now"><span id="stTitle"></span><em id="stPct"></em></div>
     <div class="bar"><i id="bar"></i></div>
     <div class="hint" id="stTime"></div>
+    <div class="hint" id="stHelp" data-man="studio-troubleshoot" data-man-text="문제 해결 방법 보기" data-man-en="See how to fix problems" style="margin-top:6px" hidden></div>
     <ul class="steps" id="steps"></ul>
     <details id="logBox"><summary><i data-i="chevronRight"></i><span data-en="Detailed log">자세한 기록</span></summary><div class="log" id="log"></div><div class="row" style="margin-top:8px"><button class="sm" id="btnCopyLog" data-en="Copy log">기록 복사</button></div></details>
   </div>
@@ -172,10 +177,13 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
 <dialog id="dlgHelp"><div class="dh"><h2 data-en="How to use">사용 방법</h2><button class="icon" data-close data-i="x" title="닫기" data-en-title="Close"></button></div><div class="db">
   <ol data-en="&lt;li&gt;Drop a folder of photos or videos on the left.&lt;/li&gt;&lt;li&gt;Pick a quality and press ‘Create 3DGS’.&lt;/li&gt;&lt;li&gt;When it is done, the 3D appears on the right. Upload it to the platform, or open it in Space (3D) or Spatial (map).&lt;/li&gt;"><li>왼쪽에 사진이나 영상 폴더를 끌어다 놓습니다.</li><li>품질을 고르고 '3DGS 만들기'를 누릅니다.</li><li>끝나면 오른쪽에 3D 가 나옵니다. 플랫폼에 올리거나 Space(3D) · Spatial(지도)에서 봅니다.</li></ol>
   <h3 data-en="Your data">데이터는 어디에 있나요</h3><div class="hint" data-en="Processing happens on this computer only. ‘Open in Space’ and ‘Open in Spatial’ let that browser page read the result from this computer without uploading it. Only ‘Upload to platform’ sends it out.">처리는 이 컴퓨터 안에서만 합니다. 'Space에서 보기' · 'Spatial에서 보기'는 그 브라우저 화면이 이 컴퓨터의 결과를 읽을 뿐 올리지 않습니다. '플랫폼에 올리기'를 누를 때만 밖으로 나갑니다.</div>
+  <h3 data-en="User manual">사용 설명서</h3>
+  <div class="manlist"><span data-man="studio-quickstart" data-man-text="사진 폴더로 3DGS 만들기" data-man-en="Making a 3DGS from photos"></span><span data-man="studio-capture" data-man-text="잘 나오는 촬영 방법" data-man-en="How to shoot for a good result"></span><span data-man="studio-progress" data-man-text="진행 단계와 걸리는 시간" data-man-en="Steps and time"></span><span data-man="studio-output" data-man-text="결과 폴더에 든 것" data-man-en="What is in the result folder"></span><span data-man="studio-viewer" data-man-text="예전 결과 다시 열기" data-man-en="Opening earlier results"></span><span data-man="studio-to-space" data-man-text="Space에서 보기" data-man-en="Open in Space"></span><span data-man="studio-to-map" data-man-text="Spatial(지도)에서 보기" data-man-en="Open in Spatial (map)"></span><span data-man="studio-upload" data-man-text="플랫폼에 올리기" data-man-en="Upload to platform"></span><span data-man="studio-offline" data-man-text="인터넷 없는 곳에서 쓰기" data-man-en="Using it without internet"></span><span data-man="studio-troubleshoot" data-man-text="문제가 생겼을 때" data-man-en="When something goes wrong"></span></div>
+  <div class="hint manoff" data-en="Offline. On a computer with internet, open harangdrone.com/manual.">오프라인입니다. 인터넷이 되는 컴퓨터에서 harangdrone.com/manual 을 여세요.</div>
 </div></dialog>
 <dialog id="dlgSet"><div class="dh"><h2 data-en="Settings">설정</h2><button class="icon" data-close data-i="x" title="닫기" data-en-title="Close"></button></div><div class="db">
   <h3><span data-en="Platform address">플랫폼 주소</span><button class="q" data-q="qNet">?</button></h3>
-  <div class="help" id="qNet" hidden data-en="For a platform inside your own network, enter its address here (for example http://192.168.0.10:8787). Space, Spatial and upload then all open there. Leave it empty for the default.">사내 플랫폼을 쓰면 그 주소를 넣으세요(예: http://192.168.0.10:8787). Space · Spatial · 올리기가 모두 그곳에서 열립니다. 비우면 기본 주소입니다.</div>
+  <div class="help" id="qNet" data-man="studio-offline" hidden data-en="For a platform inside your own network, enter its address here (for example http://192.168.0.10:8787). Space, Spatial and upload then all open there. Leave it empty for the default.">사내 플랫폼을 쓰면 그 주소를 넣으세요(예: http://192.168.0.10:8787). Space · Spatial · 올리기가 모두 그곳에서 열립니다. 비우면 기본 주소입니다.</div>
   <div class="row"><input type="text" id="netPlatform" placeholder="https://spatial.harangdrone.com"><button class="sm" id="btnNetSave" data-en="Save">저장</button></div>
   <details id="netMore"><summary><i data-i="chevronRight"></i><span data-en="Set the Space · Spatial pages separately">Space · Spatial 주소 따로 정하기</span></summary>
     <div class="row"><input type="text" id="netSpace" aria-label="H-Space"></div><div class="row"><input type="text" id="netSpatial" aria-label="H-Spatial"></div>
@@ -186,7 +194,7 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
   <div class="hint" style="margin:8px 0" data-en="Engine and model files are then read from this folder:">엔진 · 모델 파일은 이 폴더에서 읽습니다:</div>
   <div class="row"><input type="text" id="netPkg" readonly placeholder="없음" data-en-ph="None"><button class="sm" id="btnNetPkg" data-en="Browse">선택</button></div>
   <div id="gpuCard" hidden><h3><span data-en="Browser graphics">브라우저 그래픽</span><button class="q" data-q="qGpu">?</button></h3>
-    <div class="help" id="qGpu" hidden data-en="Saved in the same place as Windows ‘Settings › System › Display › Graphics’ (this user account only). Fully close and reopen the browser afterwards.">윈도 '설정 › 시스템 › 디스플레이 › 그래픽'의 앱별 설정과 같은 곳에 저장됩니다(이 사용자 계정만). 바꾼 뒤 브라우저를 완전히 닫았다가 다시 여세요.</div>
+    <div class="help" id="qGpu" data-man="studio-gpu" hidden data-en="Saved in the same place as Windows ‘Settings › System › Display › Graphics’ (this user account only). Fully close and reopen the browser afterwards.">윈도 '설정 › 시스템 › 디스플레이 › 그래픽'의 앱별 설정과 같은 곳에 저장됩니다(이 사용자 계정만). 바꾼 뒤 브라우저를 완전히 닫았다가 다시 여세요.</div>
     <div class="hint" id="gpuText" style="margin-bottom:6px"></div><div id="gpuList"></div></div>
   <h3 data-en="Program">프로그램</h3><div class="kv" id="about"></div>
 </div></dialog>
@@ -226,6 +234,14 @@ document.querySelectorAll(".q").forEach(b => {
   b.setAttribute("aria-label", T("설명", "Help")); b.setAttribute("aria-expanded", "false");
   b.onclick = () => { const h = $(b.dataset.q); h.hidden = !h.hidden; b.classList.toggle("on", !h.hidden); b.setAttribute("aria-expanded", String(!h.hidden)); };
 });
+// 사용 설명서: data-man = 설명서 항목 이름. 주소는 서버가 정함(netcfg manual_url), 누르면 브라우저로 엶
+function addManual(el) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "man";
+  b.textContent = T(el.dataset.manText || "설명서에서 자세히 보기", el.dataset.manEn || "More in the manual");
+  b.onclick = () => { if (net.manual_url) api("/api/open-url", { url: `${net.manual_url}?lang=${EN ? "en" : "ko"}#${el.dataset.man}` }).catch(() => {}); };
+  el.append(b);
+}
+document.querySelectorAll("[data-man]").forEach(el => { if (el.id !== "qPre") addManual(el); });      // 품질 설명은 내용을 받은 뒤(init)
 function showTheme() { $("btnTheme").innerHTML = svg(document.documentElement.dataset.theme === "light" ? "moon" : "sun"); }
 $("btnTheme").onclick = () => {
   const light = document.documentElement.dataset.theme !== "light";
@@ -273,6 +289,7 @@ async function init() {
   $("presets").innerHTML = Object.entries(presets).map(([k, p]) => `<label><input type="radio" name="preset" value="${k}" ${k === "normal" ? "checked" : ""}><b>${p.label}</b><small>${PRESET_USE[k] || ""}</small></label>`).join("");
   $("qPre").innerHTML = Object.values(presets).map(p => `<b>${p.label}</b> ` + T(`${p.max_size ? "사진 긴 변 " + p.max_size + "px" : "사진 원본 크기"} · 학습 ${p.steps.toLocaleString()}회 · 가우시안 ${p.splats ? "최대 " + count(p.splats) + " 개" : "제한 없음"} · 영상 1개에서 약 ${p.frames}장`,
     `${p.max_size ? "photos resized to " + p.max_size + "px" : "original photo size"} · ${p.steps.toLocaleString()} training steps · ${p.splats ? "up to " + count(p.splats) : "no limit on"} Gaussians · about ${p.frames} frames per video`)).join("<br>");
+  addManual($("qPre"));
   $("steps").innerHTML = GROUPS.map(([k, t]) => `<li data-k="${k}"><span>${t}</span><small></small><em></em></li>`).join("");
   version = s.version;
   let keep = null;
@@ -472,6 +489,7 @@ $("btnEngDir").onclick = () => api("/api/engines/install", { folder: true }).the
 // ── 설정 — 플랫폼 주소 · 오프라인 · 받을 파일 폴더 ──
 let net = { own: [], locked: [], offline: false };
 function showNet(n) {
+  document.documentElement.classList.toggle("noman", !n.manual_url);
   if (!n) return; net = n;
   const own = (k) => n.own.includes(k) ? n[k] : "";
   $("netPlatform").value = own("platform_url");
@@ -521,6 +539,7 @@ async function poll() {
       $("runName").textContent = j.name || ""; $("bar").style.width = (j.progress * 100).toFixed(1) + "%"; $("stPct").textContent = run ? (j.progress * 100).toFixed(0) + "%" : "";
       $("stTitle").innerHTML = run ? (cur ? groupOf(cur[0])[1] : T("준비", "Starting")) : j.state === "done" ? T("완료", "Done") : j.state === "failed" ? `<span class="err">${T("만들지 못했습니다", "Could not finish")}</span>` : T("취소했습니다", "Cancelled");
       const eta = run && j.progress > 0.04 ? ` · ${T("약", "about")} ${fmt(j.elapsed * (1 - j.progress) / j.progress)}${T(" 남음", " left")}` : "";
+      $("stHelp").hidden = j.state !== "failed";
       $("stTime").innerHTML = j.state === "failed" ? `<span class="err">${esc(j.error)}</span>` : j.elapsed ? `${fmt(j.elapsed)} ${T("지남", "elapsed")}${eta}` : "";
       document.querySelectorAll("#steps li").forEach(li => {
         const k = li.dataset.k, ks = GROUPS.find(g => g[0] === k)[2], n = ks.filter(x => j.done.includes(x)).length, done = n === ks.length, now = run && ks.includes(j.step) && !done;

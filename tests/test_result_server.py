@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -219,6 +220,16 @@ class Window(Base):
         self.assertEqual(netcfg.origin("https://Spatial.Example.com:443/x"), "https://spatial.example.com")
         for bad in ("http://a:bad/", "*", "file:///etc", None):
             self.assertIsNone(netcfg.origin(bad))
+
+    def test_manual_links(self):
+        self.assertEqual(netcfg.get()["manual_url"], WEB + "/manual")
+        self.assertEqual(netcfg.save({"offline": True})["manual_url"], "")               # 오프라인: 바깥 링크를 보이지 않음
+        self.assertEqual(netcfg.save({"platform_url": LAN})["manual_url"], LAN + "/manual")
+        self.assertTrue(netcfg.web_allowed(LAN + "/manual?lang=ko#studio-mesh"))
+        page = (Path(studio.__file__).parent / "ui" / "index.html").read_text(encoding="utf-8")
+        topics = re.findall(r'data-man="([^"]*)"', page)
+        self.assertGreater(len(topics), 10)
+        self.assertEqual([t for t in topics if not re.fullmatch(r"studio-[a-z-]+", t)], [])
 
 
 if __name__ == "__main__":

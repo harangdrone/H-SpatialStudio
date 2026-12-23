@@ -2,7 +2,8 @@
 
 프로그램이 바깥으로 연결하는 곳은 아래 두 가지뿐(업데이트 확인·사용 통계는 없음):
   1. 처음 한 번 엔진(COLMAP · Brush)과 자동 분류 모델 받기 — 주소는 engines.engine_assets · hd_segment.MODEL_FILES
-  2. 'Space에서 보기' · 'Spatial에서 보기' · '플랫폼에 올리기' 버튼이 브라우저로 여는 웹 주소(결과는 그 페이지가 이 컴퓨터에서 읽음 — share.py)
+  2. 'Space에서 보기' · 'Spatial에서 보기' · '플랫폼에 올리기' 버튼이 브라우저로 여는 웹 주소(결과는 그 페이지가 이 컴퓨터에서 읽음 — share.py)와
+     사용 설명서 링크(누를 때만 브라우저로 엶)
 
 설정은 사용자 폴더 HSpatialStudio/settings.json 의 "net", 환경 변수가 있으면 그것이 먼저:
   HD_OFFLINE=1            바깥으로 연결하지 않음(받을 파일은 아래 폴더에서만 찾음)
@@ -27,6 +28,7 @@ DEFAULTS = {
     "h_space_url": "https://harangdrone.com/h-space.html",
     "h_spatial_url": "https://harangdrone.com/h-spatial.html",
 }
+MANUAL = "https://harangdrone.com/manual"
 URLS = ("platform_url", "h_space_url", "h_spatial_url")
 _ENV = {"offline": "HD_OFFLINE", "packages": "HD_PACKAGES", "platform_url": "HD_PLATFORM_URL", "h_space_url": "HD_H_SPACE_URL", "h_spatial_url": "HD_H_SPATIAL_URL"}
 
@@ -72,6 +74,8 @@ def get() -> dict:
                 out[k] = out["platform_url"] + page
     out["locked"] = locked
     out["own"] = sorted(own & set(URLS))                       # 직접 정한 주소(나머지는 기본값이거나 플랫폼 주소에서 만든 것)
+    # 사용 설명서: 사내 플랫폼을 정했으면 그곳, 아니면 홈페이지. 오프라인이고 정한 플랫폼이 없으면 빈 값(화면에서 링크를 숨김)
+    out["manual_url"] = out["platform_url"] + "/manual" if "platform_url" in own else "" if out["offline"] else MANUAL
     return out
 
 
