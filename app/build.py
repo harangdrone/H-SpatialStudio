@@ -103,6 +103,10 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
         for f in gone:
             f.unlink()
         print("NVIDIA DLL 뺌:", ", ".join(sorted(f.name for f in gone)) or "없음")
+    # pywebview 의 빌드용 파일(PyInstaller 훅) — 앱은 쓰지 않음
+    for d in [d for d in app.rglob("__pyinstaller") if d.is_dir()]:
+        shutil.rmtree(d)
+        print("빌드용 파일 뺌:", d.relative_to(app))
     # pywebview 가 싣고 오는 다른 플랫폼 파일을 뺌: 맥에는 윈도 DLL 전부, 윈도에는 x64 가 아닌 것 · 안드로이드 파일
     for lib in [d for d in app.rglob("webview/lib") if d.is_dir()]:
         drop = list(lib.iterdir()) if not IS_WIN else (

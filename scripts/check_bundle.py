@@ -261,6 +261,8 @@ def main(argv):
         if notices:
             bad += check_notices(root)
             bad += check_pyz(root)
+            bad += [f"build file in the package: {f.relative_to(root)}" for f in sorted(root.rglob("*"))
+                    if f.is_file() and ("__pyinstaller" in f.parts or f.name.startswith(("hook-", "pyi_rth_", "rthook")) and f.suffix == ".py")]
         if need_licenses:
             have = {f.name.lower() for f in (root / "licenses").glob("*")}
             bad += [f"license text is missing: licenses/{n}" for n in REQUIRED_COLMAP if n.lower() not in have]
