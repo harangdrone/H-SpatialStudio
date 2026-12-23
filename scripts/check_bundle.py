@@ -21,7 +21,7 @@ NATIVE = (".dylib", ".so", ".dll", ".pyd", ".exe")
 ALLOWED = {
     # program, Python, PyInstaller
     "hspatialstudio", "python", "python3", "python312", "libpython3.12", "vcruntime140", "vcruntime140_1", "msvcp140", "msvcp140_1",
-    "msvcp140_2", "concrt140", "vcomp140", "ucrtbase", "libcrypto", "libssl", "libffi", "libsqlite3", "sqlite3", "liblzma", "libbz2", "libz",
+    "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "vcruntime140_threads", "concrt140", "vcomp140", "ucrtbase", "libcrypto", "libssl", "libffi", "libsqlite3", "sqlite3", "liblzma", "libbz2", "libz",
     "libmpdec", "libncursesw", "libreadline", "libexpat", "tcl86t", "tk86t", "zlib1", "libintl",
     # FFmpeg (LGPL build, dynamically linked) for PyAV
     "libavcodec", "libavdevice", "libavfilter", "libavformat", "libavutil", "libswresample", "libswscale",
