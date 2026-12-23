@@ -35,6 +35,13 @@ ENU2OUT = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
 def read_gps(photo: Path):
     """DJI XMP(드론) 또는 EXIF GPS → (위도, 경도, 높이, 높이 종류) / 없으면 None."""
     b = photo.read_bytes()[:256 * 1024]
+    if b[4:8] == b"ftyp":                       # HEIC 는 XMP 가 파일 뒤쪽에 있을 수 있음
+        try:
+            from PIL import Image
+            with Image.open(photo) as im:
+                b = im.info.get("xmp") or b""
+        except Exception:
+            b = b""
     def x(tag):
         m = re.search(rb'drone-dji:' + tag + rb'="([-+0-9.]+)"', b)
         return float(m.group(1)) if m else None

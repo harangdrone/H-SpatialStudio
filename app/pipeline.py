@@ -430,7 +430,11 @@ class Job:
             if self._cancel:
                 raise Cancelled()
             rel = f"photo/{stems[p]}.jpg"
-            media.prep_photo(p, img / rel, P["max_size"])
+            try:
+                media.prep_photo(p, img / rel, P["max_size"])
+            except media.PhotoError as e:                       # 한 장이 깨져도 나머지로 계속
+                self.log(tr("   건너뜀: ", "   skipped: ") + f"{p.name} ({e})")
+                tick(1); continue
             lists["persp"].append(rel)
             gps_n += 1 if read_gps(p) else 0
             evs.append(media.photo_ev(p))
@@ -441,7 +445,13 @@ class Job:
             if self._cancel:
                 raise Cancelled()
             import numpy as np
-            arr = np.asarray(Image.open(p).convert("RGB"))
+            try:
+                arr = np.asarray(Image.open(p).convert("RGB"))
+            except MemoryError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                self.log(tr("   건너뜀: ", "   skipped: ") + f"{p.name} ({media.why_unreadable(e)})")
+                tick(3); continue
             g = media.pano_photo_gps(p)
             n = media.save_pano_views(splitter, arr, img, masks, stems[p], g)
             lists["pano"] += [f"pano/v{i}/{stems[p]}.jpg" for i in range(n)]

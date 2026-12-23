@@ -131,7 +131,7 @@ def pick_folder(title: str) -> str | None:
         return None
 
 
-MEDIA_PATTERNS = "*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.dng;*.mp4;*.mov;*.m4v;*.mkv;*.avi;*.insv;*.osv"
+MEDIA_PATTERNS = "*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.dng;*.heic;*.heif;*.mp4;*.mov;*.m4v;*.mkv;*.avi;*.insv;*.osv"
 RESULT_EXT = (".ply", ".spz", ".splat", ".ksplat", ".sog")
 
 

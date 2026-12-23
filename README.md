@@ -34,7 +34,7 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Proces
 
 | Input | Processing |
 |---|---|
-| Photos (JPG · PNG · TIFF · DNG) | Resized per quality level, EXIF/XMP (GPS) kept |
+| Photos (JPG · PNG · HEIC · TIFF · DNG) | Resized per quality level, EXIF/XMP (GPS) kept. HEIC (iPhone) is converted to sRGB; no system codec is needed. If the same photo is there as both HEIC and JPG, the JPG is used |
 | Videos (MP4 · MOV · MKV) | The sharpest frame of each interval. For DJI videos, positions from the embedded telemetry track (or SRT) are written into each frame, so the result is placed on the map automatically. Hovering segments are skipped |
 | 360° photos/videos (equirectangular 2:1) | Each image is split into 12 regular 90° views that are solved as one rigid camera rig |
 | Raw 360 videos (DJI .OSV · Insta360 .insv, two fisheye lenses) | No stitching — the lens images are used directly:<br>1. Each lens is calibrated (focal length, distortion).<br>2. The rotation between the lenses is estimated.<br>3. Both lenses are solved as one rig.<br>4. Each lens is split into 7 regular views for training, with a mask at the lens edge.<br>GPS comes from the recording. "Up" comes from the camera's motion sensor (Insta360 gyro/accelerometer, DJI attitude). Tested with Osmo 360, Insta360 X5, Avata 360 and Antigravity A1 |

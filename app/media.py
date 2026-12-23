@@ -1,7 +1,7 @@
 """
 입력 폴더 읽기 — 사진 · 영상 · 360도(등장방형) 사진/영상을 COLMAP 이 읽을 사진으로 준비
 
-  사진            photo/<이름>.jpg            (EXIF·XMP 유지 → GPS 그대로)
+  사진            photo/<이름>.jpg            (EXIF·XMP 유지 → GPS 그대로. HEIC 는 heic.py)
   영상            video<k>/<이름>_<초>.jpg    구간마다 가장 선명한 프레임 1장, DJI 기록 트랙(djmd)·SRT 위치를 EXIF GPS 로
   360도 사진/영상 pano/v<j>/<이름>.jpg        한 장을 90° 화각 12방향(위아래 ±35° 포함) 일반 사진으로 펼침
                                             + 방향별 마스크(같은 곳의 특징점이 한 방향에서만 나오게) + COLMAP 리그 설정
@@ -27,7 +27,12 @@ def tr(ko: str, en: str) -> str:
     from hd_i18n import tr as _tr
     return _tr(ko, en)
 
-IMG_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".dng"}
+import heic
+
+heic.register()                    # 아이폰 HEIC 도 Image.open 으로
+
+IMG_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".dng", ".heic", ".heif"}
+LIVE_MAX = 4.0                     # 초 — HEIC 와 이름이 같은 이보다 짧은 .MOV 는 라이브 포토
 VID_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi"}
 
 # 360도 → 일반 사진: 90° 화각, 방향 4개 × 높이 3단(−35°·0°·+35°) (COLMAP PERSPECTIVE_OVERLAPPING 과 같음)
@@ -97,11 +102,41 @@ def unique_stems(files) -> dict:
     return out
 
 
+class PhotoError(RuntimeError):
+    """사진 한 장을 읽지 못함 — 그 사진만 건너뜀. 글 = 까닭."""
+
+
+def why_unreadable(e: Exception) -> str:
+    if isinstance(e, heic.HeicError):
+        return str(e)
+    return tr("사진이 아니거나 깨진 파일입니다", "not a photo, or the file is damaged")
+
+
+def _heic_twins(files) -> set:
+    """같은 폴더에 같은 이름의 JPG(변환본)가 있는 HEIC — 같은 사진을 두 번 쓰지 않게. 촬영 시각이 서로 다르면 다른 사진으로 봄."""
+    other = {(f.parent, f.stem.lower()): f for f in files if f.suffix.lower() in (".jpg", ".jpeg")}
+    out = set()
+    for f in files:
+        j = other.get((f.parent, f.stem.lower())) if f.suffix.lower() in (".heic", ".heif") else None
+        if j:
+            a, b = photo_time(f), photo_time(j)
+            if a is None or b is None or a.replace(tzinfo=None) == b.replace(tzinfo=None):
+                out.add(f)
+    return out
+
+
 def scan(src, deep: bool = True):
     """사진·영상 분류(src = 폴더 · 파일 · 그 목록). deep=False 면 파일 머리만 보고 빠르게(화면 표시용)."""
     from PIL import Image
     out = dict(photos=[], panos=[], videos=[], skipped=[])
-    for f in input_files(src):
+    files = input_files(src)
+    twins = _heic_twins(files)
+    if twins:
+        out["skipped"].append(tr(f"HEIC {len(twins)}장 (같은 이름의 JPG 가 있어 JPG 를 씀)", f"{len(twins)} HEIC (the JPG of the same name is used)"))
+    heics, live = {(f.parent, f.stem.lower()) for f in files if f.suffix.lower() in (".heic", ".heif")}, 0
+    for f in files:
+        if f in twins:
+            continue
         ext = f.suffix.lower()
         if ext in IMG_EXT:
             try:
@@ -109,12 +144,14 @@ def scan(src, deep: bool = True):
                     w, h = im.size
                     xmp = (im.info.get("xmp") or b"")
                 pano = is_pano_size(w, h) or b"equirectangular" in (xmp if isinstance(xmp, bytes) else str(xmp).encode())
-            except Exception:  # noqa: BLE001
-                out["skipped"].append(f.name); continue
+            except Exception as e:  # noqa: BLE001
+                out["skipped"].append(f"{f.name} ({why_unreadable(e)})"); continue
             (out["panos"] if pano else out["photos"]).append(f)
         elif ext in VID_EXT:
             v = video_info(f, gps=deep)
-            if v:
+            if v and v["duration"] <= LIVE_MAX and f.suffix.lower() == ".mov" and (f.parent, f.stem.lower()) in heics:
+                live += 1                              # 아이폰 라이브 포토의 짧은 영상 — 사진과 같은 장면
+            elif v:
                 out["videos"].append(v)
             else:
                 out["skipped"].append(f.name)
@@ -127,15 +164,19 @@ def scan(src, deep: bool = True):
                 out["skipped"].append(f.name + tr(" (360 원본을 읽지 못함 — 카메라 앱에서 '360 영상(등장방형)'으로 내보낸 파일을 넣어 주세요)", " (could not read this raw 360 file — export a 360 (equirectangular) video from the camera app instead)"))
         elif ext in (".insp", ".360"):
             out["skipped"].append(f.name + tr(" (360 원본 사진 — 카메라 앱에서 '360 사진(등장방형)'으로 내보낸 파일을 넣어 주세요)", " (raw 360 photo — export a 360 (equirectangular) photo from the camera app instead)"))
+    if live:
+        out["skipped"].append(tr(f"라이브 포토 영상 {live}개 (사진을 씀)", f"{live} Live Photo clips (the photos are used)"))
     return out
 
 
 def summary(s):
-    vids = s["videos"]
+    vids, skipped = s["videos"], s["skipped"]
+    if len(skipped) > 8:
+        skipped = skipped[:8] + [tr(f"그 밖 {len(skipped) - 8}개", f"{len(skipped) - 8} more")]
     return dict(photos=len(s["photos"]), panos=len(s["panos"]), videos=len(vids),
                 panoVideos=sum(1 for v in vids if v["pano"]),
                 videoSeconds=round(sum(v["duration"] for v in vids), 1),
-                videoGps=sum(1 for v in vids if v.get("gps")), skipped=s["skipped"][:8])
+                videoGps=sum(1 for v in vids if v.get("gps")), skipped=skipped)
 
 
 # ───────────────────────── 촬영일 ─────────────────────────
@@ -526,11 +567,14 @@ def exposure_spread(evs: list) -> float | None:
 
 def prep_photo(src: Path, dst: Path, max_size: int):
     from PIL import Image, ImageOps
-    im = Image.open(src)
-    exif, xmp = im.info.get("exif"), im.info.get("xmp")
-    if not exif:
-        im = ImageOps.exif_transpose(im)
-    im = im.convert("RGB")
+    try:
+        with Image.open(src) as im0:
+            exif, xmp = im0.info.get("exif"), im0.info.get("xmp")
+            im = (im0 if exif else ImageOps.exif_transpose(im0)).convert("RGB")
+    except MemoryError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise PhotoError(why_unreadable(e)) from e
     if max_size and max(im.size) > max_size:    # 0 = 원본 그대로
         im.thumbnail((max_size, max_size), Image.LANCZOS)
     save_jpeg(im, dst, exif=exif, xmp=xmp)
