@@ -30,7 +30,7 @@ ALLOWED = {
     "libavcodec", "libavdevice", "libavfilter", "libavformat", "libavutil", "libswresample", "libswscale",
     "avcodec", "avdevice", "avfilter", "avformat", "avutil", "swresample", "swscale",
     # NumPy / SciPy / scikit-image / Pillow and what their wheels carry
-    "libopenblas", "libscipy_openblas", "libscipy_openblas64_", "libgfortran", "libquadmath", "libgcc_s", "libgcc_s_seh", "libwinpthread",
+    "libopenblas", "libscipy_openblas", "libscipy_openblas64_", "libgcc_s_seh", "libwinpthread",
     "libomp", "libiomp5", "msvcp140-", "libjpeg", "libpng16", "libtiff", "libwebp", "libwebpmux", "libwebpdemux", "libsharpyuv", "liblcms2",
     "libopenjp2", "libfreetype", "libharfbuzz", "libbrotlicommon", "libbrotlidec", "libxcb", "libxau", "libavif", "libz.1.3.1.zlib-ng",
     # ONNX Runtime

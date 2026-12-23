@@ -78,7 +78,7 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
            "--hidden-import", "hd_mesh", "--hidden-import", "hd_holes", "--hidden-import", "hd_texture", "--hidden-import", "hd_segment",
            "--hidden-import", "extensions", "--hidden-import", "hd_net", "--hidden-import", "certifi", "--collect-data", "certifi",
            "--collect-submodules", "skimage.measure", "--collect-all", "fast_simplification", "--collect-all", "onnxruntime",
-           "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
+           "--exclude-module", "scipy.odr", "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
            "--distpath", str(dist), "--workpath", str(build), "--specpath", str(build), str(HERE / "studio.py")]
     if IS_MAC:
         cmd += ["--osx-bundle-identifier", "com.hspatial.studio"]
