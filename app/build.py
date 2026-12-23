@@ -127,7 +127,34 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
         raise SystemExit("이 PyAV 는 H-Spatial-Builds 빌드가 아닙니다 — app/requirements.txt 대로 다시 설치하세요")
     shutil.copytree(lic, home / "licenses" / "ffmpeg", dirs_exist_ok=True)
     python_licenses(home / "licenses" / "python")
+    if IS_WIN:
+        windows_notices(app, home / "licenses")
     return app, home
+
+
+WEBVIEW2_VERSION = "1.0.3856.49"                        # app/license-texts/windows/ 의 WebView2 글이 맞는 DLL 버전
+MS_RUNTIME = ("The msvcp140*.dll, vcruntime140*.dll, vcomp140.dll, concrt140.dll and ucrtbase.dll files in this program are the Microsoft Visual C++ "
+              "runtime, as they come with Python and the Python packages of this program, distributed under the Microsoft Visual Studio license "
+              "terms for distributable code. These files are Microsoft software and are not covered by the open source licenses of this program. "
+              "You may use and pass them on only unmodified and together with this program. You may not reverse engineer, decompile or disassemble "
+              "them, except where the law allows it, or remove Microsoft's notices. By using or passing on these files you agree to these terms.\n")
+
+
+def windows_notices(app: Path, out: Path):
+    """윈도 설치 폴더의 Microsoft 파일 고지: Visual C++ 런타임 문장, WebView2 SDK 글(DLL 버전이 받아 둔 글의 버전과 같을 때만), .NET 글."""
+    src = HERE / "license-texts" / "windows"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "microsoft-visual-cpp-runtime.txt").write_text(MS_RUNTIME, encoding="utf-8")
+    cores = list(app.rglob("Microsoft.Web.WebView2.Core.dll"))
+    if cores:
+        if WEBVIEW2_VERSION.encode("utf-16-le") not in cores[0].read_bytes():
+            raise SystemExit(f"WebView2 DLL 이 {WEBVIEW2_VERSION} 이 아닙니다 — 그 버전 NuGet 패키지의 LICENSE.txt · NOTICE.txt 를 app/license-texts/windows/ 에 다시 받고 WEBVIEW2_VERSION 을 고치세요")
+        (out / "microsoft-webview2.txt").write_text(
+            f"Microsoft WebView2 SDK {WEBVIEW2_VERSION} (WebView2Loader.dll, Microsoft.Web.WebView2.*.dll)\n\n"
+            + (src / "microsoft-webview2-LICENSE.txt").read_text(encoding="utf-8") + "\n\n"
+            + (src / "microsoft-webview2-NOTICE.txt").read_text(encoding="utf-8"), encoding="utf-8")
+    if any(app.rglob("nethost.dll")):
+        shutil.copy(src / "microsoft-dotnet-LICENSE.txt", out / "microsoft-dotnet.txt")
 
 
 # 빌드에만 쓰고 설치 파일에 들어가지 않는 것. PyInstaller 는 부트로더 · 실행 시 훅이 들어가므로 글을 넣음

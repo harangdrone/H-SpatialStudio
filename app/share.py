@@ -62,7 +62,7 @@ def describe(folder, file: str = "model.ply") -> dict:
     studio = file == "model.ply" and (d / file).is_file()          # Studio 결과 폴더(그 밖은 3DGS 파일 하나만 봄)
     out = dict(dir=str(d), file=file, name=d.name if file.startswith("model.") else Path(file).stem, studio=studio, ply=studio,
                tiles=False, mesh=False, segments=False, splats=ply_count(d / file) if file.lower().endswith(".ply") else None,
-               mode=None, georef=None, mtime=None, seconds=None)
+               mode=None, georef=None, mtime=None, seconds=None, trainNote=None)
     try:
         out["mtime"] = (d / file).stat().st_mtime
     except OSError:
@@ -74,7 +74,9 @@ def describe(folder, file: str = "model.ply") -> dict:
     g = al.get("georef")
     if isinstance(g, dict) and isinstance(g.get("lat"), (int, float)) and isinstance(g.get("lon"), (int, float)):
         out["georef"] = dict(lat=g["lat"], lon=g["lon"])
-    total = _json(d / "timing.json").get("total")
+    tj = _json(d / "timing.json")
+    total = tj.get("total")
+    out["trainNote"] = tj.get("train_note") if tj.get("train_note") in ("resumed", "reduced") else None   # 학습이 중간에 멈춰 이어서 했는지
     out["seconds"] = total if isinstance(total, (int, float)) and total > 0 else None
     ts = d / "tiles" / "tileset.json"
     if ts.is_file():

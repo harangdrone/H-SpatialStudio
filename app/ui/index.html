@@ -365,7 +365,8 @@ function showCard(r) {
   if (cardDir !== r.dir + "/" + r.file) $("goNote").hidden = true;
   cardKey = key; cardDir = r.dir + "/" + r.file;
   $("rName").textContent = r.name;
-  $("rSub").textContent = [r.splats ? T(`가우시안 ${count(r.splats)} 개`, `${count(r.splats)} Gaussians`) : "", !r.studio ? "" : r.georef ? T("GPS 위치에 맞춤", "placed by GPS") : T("위치 정보 없음 (바닥만 수평)", "no position (levelled only)")].filter(Boolean).join(" · ");
+  $("rSub").textContent = [r.splats ? T(`가우시안 ${count(r.splats)} 개`, `${count(r.splats)} Gaussians`) : "", !r.studio ? "" : r.georef ? T("GPS 위치에 맞춤", "placed by GPS") : T("위치 정보 없음 (바닥만 수평)", "no position (levelled only)"),
+    r.trainNote === "reduced" ? T("중간에 멈춰 가우시안 수를 줄여 이어서 학습했습니다", "training stopped midway and continued with fewer Gaussians") : r.trainNote === "resumed" ? T("중간에 멈춰 이어서 학습했습니다", "training stopped midway and was resumed") : ""].filter(Boolean).join(" · ");
   $("rChips").innerHTML = ["3DGS", r.tiles && T("지도용", "Map tiles"), r.mesh && T("분석용 메시", "Analysis mesh"), r.segments && T("자동 분류", "Classified")].filter(Boolean).map(x => `<span class="chip">${x}</span>`).join("");
   $("rMesh").hidden = !r.mesh;
   const off = (k) => net.offline && !net.own.includes(k) && !net.own.includes("platform_url");

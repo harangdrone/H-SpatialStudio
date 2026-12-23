@@ -1,0 +1,2 @@
+microsoft-webview2-LICENSE.txt, microsoft-webview2-NOTICE.txt: LICENSE.txt and NOTICE.txt of the NuGet package Microsoft.Web.WebView2 1.0.3856.49 (https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3856.49), the version of the DLL files in pywebview 6.2.1
+microsoft-dotnet-LICENSE.txt: https://github.com/dotnet/runtime LICENSE.TXT at v8.0.0 (commit 5535e31a712343a63f5d7d796cd874e563e5ac14)

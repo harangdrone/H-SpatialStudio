@@ -95,6 +95,8 @@ NEW_ENGINE_FLAGS = ("checkpoint-every", "resume", "gpu-mem-budget")   # 하랑�
 CHECKPOINT_EVERY = 2000
 # 코드 1 로 끝났어도 이 줄이 있으면 그래픽 장치가 멈춘 것(메모리 부족이 이 자리에서 드러나거나 GPU 시간 초과 — macOS 감시·윈도 TDR)
 # → 가우시안을 줄여 이어서 하면 풀림(엔진 문서 4-3)
+# macOS 가 '화면 반응을 방해한다'며 그래픽 작업을 끊은 것 — 메모리 부족이 아니라 다른 프로그램과 그래픽을 함께 쓸 때 남
+GPU_BUSY = re.compile(r"Impacting Interactivity", re.I)
 GPU_LOST = re.compile(r"Failed to read counts|device lost|DeviceLost|Impacting Interactivity", re.I)
 
 
@@ -361,13 +363,14 @@ class Job:
         self._proc = subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=cwd,
                                       text=True, encoding="utf-8", errors="replace", creationflags=flags)
         tail = []
-        self.last_code, self.last_hs, self.last_gpu_lost = None, [], False
+        self.last_code, self.last_hs, self.last_gpu_lost, self.last_gpu_busy = None, [], False, False
         for line in self._proc.stdout:
             line = line.rstrip()
             if not line:
                 continue
             if GPU_LOST.search(line):        # 그래픽 장치 멈춤(GPU 시간 초과·장치 잃음) — 코드 1 이어서 학습 판단(train_once)
                 self.last_gpu_lost = True
+                self.last_gpu_busy = self.last_gpu_busy or bool(GPU_BUSY.search(line))
             m = re.search(r"\bHS_(FAIL|MEM|CKPT|RESUME)\b.*", line)   # 하랑드론 엔진 알림 줄(로그 머리말 뒤에도) → 기록·요약(timing.json engine)
             if m:
                 hs = m.group(0)[:300]
@@ -421,7 +424,8 @@ class Job:
         finally:
             self.t1 = self.t1 or time.time()
             (self.out / "timing.json").write_text(json.dumps(dict(preset=self.preset_key, timing=self.timing, total=self.t1 - self.t0,
-                                                                  state=self.state, engine=self.hs_lines), ensure_ascii=False, indent=1), encoding="utf-8")
+                                                                  state=self.state, engine=self.hs_lines, train_note=getattr(self, "train_note", None)),
+                                                             ensure_ascii=False, indent=1), encoding="utf-8")
 
     def _prepare(self, img: Path, P: dict):
         """입력 폴더의 사진·영상·360 을 work/images 아래 COLMAP 용 사진으로."""
@@ -1003,7 +1007,7 @@ class Job:
             def fail_splats():
                 return hs_val("FAIL", "splats")
 
-            resumed = restarted = False
+            resumed = restarted = kept = False
             resume = None
             while True:
                 cmd = [brush, ds, "--total-train-iters" if "total-train-iters" in flags else "--total-steps", str(steps),
@@ -1044,10 +1048,21 @@ class Job:
                          + (f" ({err})" if err else "")
                          + (tr(f" — 그때 가우시안 {n_last:,}개", f" — {n_last:,} splats at that point") if n_last else ""))
                 gpu_stop = self.last_code == 3 or (self.last_code == 1 and self.last_gpu_lost)
+                busy = self.last_code == 1 and getattr(self, "last_gpu_busy", False)
+                if newer and not kept and not resumed and not restarted and busy and ckpt.exists():
+                    # 맥: 다른 프로그램과 그래픽을 함께 쓰다 끊긴 것(메모리 부족 아님) → 한 번은 상한을 그대로 두고 이어서. 또 멈추면 아래 규칙대로
+                    kept, resume = True, str(ckpt)
+                    self.train_note = "resumed"
+                    ck_it = hs_val("CKPT", "iter")
+                    at_ko, at_en = (f"({ck_it:,}회)", f"(step {ck_it:,}) ") if ck_it else ("", "")
+                    self.log(tr(f"   그래픽 작업이 잠깐 끊겼습니다 — 마지막 체크포인트{at_ko}부터 같은 설정으로 이어서 학습합니다",
+                                f"   The GPU work was interrupted — resuming from the last checkpoint {at_en}with the same settings"))
+                    continue
                 if newer and not resumed and not restarted and gpu_stop and ckpt.exists() and n_last:
                     # 메모리 부족(코드 3) 또는 그래픽 장치 멈춤(코드 1 + Failed to read counts·device lost·Impacting Interactivity)
                     # → 한 번만, 마지막 체크포인트부터 상한을 멈춘 개수의 85% 로 이어서 (앞 학습을 버리지 않음). 또 멈추면 70% 로 처음부터
                     resumed, resume = True, str(ckpt)
+                    self.train_note = "reduced"
                     cap = max(300_000, int(n_last * 0.85))
                     ck_it = hs_val("CKPT", "iter")
                     at_ko, at_en = (f"({ck_it:,}회)", f"(step {ck_it:,}) ") if ck_it else ("", "")
@@ -1061,6 +1076,7 @@ class Job:
                                           "try again with Fast or Normal, or with fewer photos (partial result in work/train)"))
                 # 한 번 더: 멈춘 때 가우시안 수의 70% 를 상한으로 처음부터 다시 학습
                 restarted, resume = True, None
+                self.train_note = "reduced"
                 cap = max(300_000, int(min(n_last, cap or n_last) * 0.7) // 100_000 * 100_000)   # 식 최소와 같게(멈춘 개수보다 크지 않게)
                 self.log(tr(f"   가우시안 최대 {cap / 1e6:.1f}백만 개로 줄여 처음부터 다시 학습합니다",
                              f"   Training again from the start with at most {cap / 1e6:.1f} million splats"))
