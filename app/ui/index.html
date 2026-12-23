@@ -57,6 +57,7 @@ details>summary{list-style:none;cursor:pointer;color:var(--t2);display:flex;alig
 details>summary svg{width:14px;height:14px;transition:transform .15s}details[open]>summary svg{transform:rotate(90deg)}
 .adv{margin-top:14px;border-top:1px solid var(--line)}.adv label.f{display:block;color:var(--t2);font-size:12px;margin:8px 0 6px}
 .bar{height:6px;background:var(--bg3);border-radius:99px;overflow:hidden;margin:12px 0 10px}.bar i{display:block;height:100%;width:0;background:var(--fill);transition:width .4s}
+.ask{border:1px solid var(--danger);border-radius:10px;padding:12px 14px;margin:12px 0;line-height:1.55}.ask b{display:block;font-size:14px;margin-bottom:6px}.ask ul{margin:0 0 10px;padding-left:18px;font-size:12.5px;color:var(--t2)}.ask .row{gap:8px}
 .now{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:17px;font-weight:700}.now em{font-style:normal;color:var(--ac)}
 .steps{list-style:none;margin:18px 0 8px;padding:0}.steps li{display:flex;align-items:center;gap:8px;color:var(--t3);padding:6px 0}
 .steps li::before{content:"";width:8px;height:8px;margin:0 3px;border-radius:50%;border:1.5px solid var(--t3)}.steps li.run{color:var(--t1);font-weight:600}.steps li.run::before{background:var(--fill);border-color:var(--fill)}
@@ -140,6 +141,7 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
     <div class="now"><span id="stTitle"></span><em id="stPct"></em></div>
     <div class="bar"><i id="bar"></i></div>
     <div class="hint" id="stTime"></div>
+    <div class="ask" id="askBox" role="alertdialog" aria-live="assertive" hidden></div>
     <div class="hint" id="stHelp" data-man="studio-troubleshoot" data-man-text="문제 해결 방법 보기" data-man-en="See how to fix problems" style="margin-top:6px" hidden></div>
     <ul class="steps" id="steps"></ul>
     <details id="logBox"><summary><i data-i="chevronRight"></i><span data-en="Detailed log">자세한 기록</span></summary><div class="log" id="log"></div><div class="row" style="margin-top:8px"><button class="sm" id="btnCopyLog" data-en="Copy log">기록 복사</button></div></details>
@@ -273,6 +275,7 @@ const GROUPS = [["prep", T("사진 · 영상 준비", "Prepare photos & videos")
 const groupOf = (k) => GROUPS.find(g => g[2].includes(k));
 const STEP_EN = { prep: "Prepare", features: "Features", match: "Matching", mapper: "Camera poses", undistort: "Undistort", train: "3DGS training", finish: "Align & map", mesh: "Mesh & texture", segment: "Auto classification" };
 const api = (p, body) => fetch(p, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}).then(r => r.json());
+let shownAsk = ""; const baseTitle = document.title;
 let since = 0, steps = [], presets = {}, job = null, inputs = [], shownJob = null, result = null, engines = null, enough = false;
 let setView = null;                   // 사용자가 고른 화면(setup · result). null = 상태에 맞춰 저절로
 const presetNow = () => document.querySelector("input[name=preset]:checked")?.value || "normal";
@@ -546,7 +549,15 @@ async function poll() {
       const run = j.state === "running", cur = steps.find(x => x[0] === j.step);
       $("runName").textContent = j.name || ""; $("bar").style.width = (j.progress * 100).toFixed(1) + "%"; $("stPct").textContent = run ? (j.progress * 100).toFixed(0) + "%" : "";
       $("stTitle").innerHTML = run ? (cur ? groupOf(cur[0])[1] : T("준비", "Starting")) : j.state === "done" ? T("완료", "Done") : j.state === "failed" ? `<span class="err">${T("만들지 못했습니다", "Could not finish")}</span>` : T("취소했습니다", "Cancelled");
-      const eta = run && j.progress > 0.04 ? ` · ${T("약", "about")} ${fmt(j.elapsed * (1 - j.progress) / j.progress)}${T(" 남음", " left")}` : "";
+      const q = run ? j.question : null, qKey = q ? q.id + "|" + q.lines.join("|") : "";
+      if (qKey !== shownAsk) {                         // 처리 중 물음(빠진 입력 등) — 답할 때까지 멈춰 있음
+        shownAsk = qKey; const B = $("askBox"); B.hidden = !q;
+        B.innerHTML = q ? `<b>${esc(q.title)}</b><ul>${q.lines.map(x => `<li>${esc(x)}</li>`).join("")}</ul><div class="row">${q.choices.map((c, i) => `<button class="${i ? "danger" : "accent"}" data-v="${esc(c.value)}">${esc(c.label)}</button>`).join("")}</div>` : "";
+        B.querySelectorAll("button").forEach(b => b.onclick = () => { B.querySelectorAll("button").forEach(x => x.disabled = true); api("/api/answer", { value: b.dataset.v }); });
+        if (q) { B.scrollIntoView({ block: "nearest" }); try { document.title = "! " + q.title; } catch (e) {} } else if (baseTitle) document.title = baseTitle;
+      }
+      if (q) $("stTitle").textContent = T("확인이 필요합니다", "Your answer is needed");
+      const eta = run && !q && j.progress > 0.04 ? ` · ${T("약", "about")} ${fmt(j.elapsed * (1 - j.progress) / j.progress)}${T(" 남음", " left")}` : "";
       $("stHelp").hidden = j.state !== "failed";
       $("stTime").innerHTML = j.state === "failed" ? `<span class="err">${esc(j.error)}</span>` : j.elapsed ? `${fmt(j.elapsed)} ${T("지남", "elapsed")}${eta}` : "";
       document.querySelectorAll("#steps li").forEach(li => {

@@ -211,6 +211,16 @@ class Cancelled(Exception):
     pass
 
 
+def n_posed(images_bin: Path) -> int:
+    """COLMAP images.bin 에 든 사진 수(파일 맨 앞 8바이트)."""
+    import struct
+    try:
+        with open(images_bin, "rb") as f:
+            return struct.unpack("<Q", f.read(8))[0]
+    except (OSError, struct.error):
+        return 0
+
+
 def gps_check(model_dir: Path, photos: Path):
     """위치 계산 결과를 사진 GPS 와 닮음 변환으로 맞춰 어긋난 정도(중앙값, m)를 봄. 찌그러진 결과를 걸러내는 용도."""
     import numpy as np
@@ -270,6 +280,8 @@ class Job:
         self._proc = None
         self._cancel = False
         self._lock = threading.Lock()
+        self.question = None        # 사용자에게 물어볼 것 { id, title, lines, choices } — 답할 때까지 멈춤
+        self._answer, self._asked = None, threading.Event()
 
     # ---------- 기록 ----------
     def log(self, msg: str):
@@ -295,7 +307,41 @@ class Job:
         return dict(state=self.state, step=self.step, stepFrac=self.step_frac, done=self.done_steps, progress=self.progress(),
                     lines=lines, next=since + len(lines), error=self.error, result=self.result, timing=self.timing,
                     elapsed=((self.t1 or time.time()) - self.t0) if self.t0 else 0, preset=self.preset_key, name=self.name, mesh=self.mesh, segment=self.segment,
-                    photos=str(self.photos), inputs=[str(x) for x in self.inputs], out=str(self.out))
+                    photos=str(self.photos), inputs=[str(x) for x in self.inputs], out=str(self.out), question=self.question)
+
+    def ask(self, qid: str, title: str, lines: list, choices: list) -> str:
+        """화면에 묻고 답을 기다림(취소하면 Cancelled). choices = [(값, 단추 글)], 첫 번째가 '계속'.
+        HD_STUDIO_ANSWER=<값>(시험용 · 화면 없이 돌릴 때)이면 묻지 않고 그 값으로."""
+        import os
+        self.log("   " + title)
+        for ln in lines:
+            self.log("     " + ln)
+        auto = os.environ.get("HD_STUDIO_ANSWER", "").strip()
+        if auto in [c[0] for c in choices]:
+            self.log(tr(f"   → {auto} (HD_STUDIO_ANSWER)", f"   → {auto} (HD_STUDIO_ANSWER)"))
+            return auto
+        self._answer = None
+        self._asked.clear()
+        self.question = dict(id=qid, title=title, lines=lines, choices=[dict(value=v, label=t) for v, t in choices])
+        self.log(tr("   답을 기다립니다 (화면에서 골라 주세요)", "   Waiting for your answer (choose on the screen)"))
+        t_wait = time.time()
+        try:
+            while not self._asked.wait(0.3):
+                if self._cancel:
+                    raise Cancelled()
+        finally:
+            self.question = None
+            self.timing["waited"] = round(self.timing.get("waited", 0) + time.time() - t_wait, 1)
+        self.log("   → " + dict(choices).get(self._answer, str(self._answer)))
+        return self._answer
+
+    def answer(self, value: str) -> bool:
+        q = self.question
+        if not q or value not in [c["value"] for c in q["choices"]]:
+            return False
+        self._answer = value
+        self._asked.set()
+        return True
 
     def cancel(self):
         self._cancel = True
@@ -423,6 +469,7 @@ class Job:
             done["w"] += w
             self.step_frac = min(0.99, done["w"] / work_total)
         lists = {"persp": [], "pano": []}
+        sources = {}                                    # 입력(사진 폴더 · 영상 파일) 이름 → 준비된 사진 경로 — 위치 계산 뒤 입력별로 셈
         gps_n = total = frames = 0
         evs, spots = [], []
         # 일반 사진
@@ -436,6 +483,7 @@ class Job:
                 self.log(tr("   건너뜀: ", "   skipped: ") + f"{p.name} ({e})")
                 tick(1); continue
             lists["persp"].append(rel)
+            sources.setdefault(tr("사진 폴더 ", "Photo folder ") + p.parent.name, []).append(rel)
             g = read_gps(p)
             if g:
                 gps_n += 1; spots.append(g[:3])
@@ -458,6 +506,7 @@ class Job:
             g = media.pano_photo_gps(p)
             n = media.save_pano_views(splitter, arr, img, masks, stems[p], g)
             lists["pano"] += [f"pano/v{i}/{stems[p]}.jpg" for i in range(n)]
+            sources.setdefault(tr("360 사진 폴더 ", "360 photo folder ") + p.parent.name, []).extend(f"pano/v{i}/{stems[p]}.jpg" for i in range(n))
             gps_n += n if g else 0
             total += n; frames += 1
             tick(3)
@@ -484,12 +533,14 @@ class Job:
                 if v["pano"]:
                     n = media.save_pano_views(splitter, arr, img, masks, name, g)
                     lists["pano"] += [f"pano/v{i}/{name}.jpg" for i in range(n)]
+                    sources.setdefault(v["name"], []).extend(f"pano/v{i}/{name}.jpg" for i in range(n))
                     gps_n += n if g else 0
                     total += n
                 else:
                     rel = f"video{k}/{name}.jpg"
                     media.save_jpeg(media.resize_arr(arr, P["max_size"]), img / rel, exif=media.gps_exif(g))
                     lists["persp"].append(rel)
+                    sources.setdefault(v["name"], []).append(rel)
                     gps_n += 1 if g else 0
                     total += 1
                 frames += 1; n_v += 1
@@ -515,7 +566,7 @@ class Job:
         self.log(tr(f"   준비된 사진 {total}장 (원본 사진 {len(photos)} · 360 사진 {len(panos)} · 영상 {len(videos)}), GPS 있는 사진 {gps_n}장",
                      f"   {total} images ready ({len(photos)} photos · {len(panos)} 360 photos · {len(videos)} videos), {gps_n} with GPS"))
         return dict(n=total, frames=frames, use_gps=use_gps, pose_gps=use_gps and not one_spot, pano=any_pano, video=bool(videos), lists=paths, exposure=exposure,
-                    pano_params=splitter.camera_params() if splitter else None, fish=None)
+                    pano_params=splitter.camera_params() if splitter else None, fish=None, sources=sources)
 
     def _prepare_raw(self, img: Path, masks: Path, raws: list, P: dict):
         """360 원본(.OSV · .insv): 구간마다 가장 선명한 순간의 렌즈 2개 어안 화면 → fish/f<k>/l<렌즈>/ + 렌즈 테두리 마스크."""
@@ -527,6 +578,7 @@ class Job:
         gps_n = total = pairs = 0
         work_total = sum(v["duration"] for v in raws) + 1e-6
         done = 0.0
+        sources = {}
         for k, v in enumerate(raws):
             every = self.frame_every or max(0.3, v["duration"] / max(P["frames360"], 1))
             src = {"djmd": tr("DJI 기록 트랙", "DJI telemetry track"), "insv": tr("Insta360 기록", "Insta360 metadata")}.get(v.get("gps"), "")
@@ -548,6 +600,7 @@ class Job:
                     mp.parent.mkdir(parents=True, exist_ok=True)
                     mask.save(mp)
                     lists["fish"].append(rel); lists[f"fish_l{j}"].append(rel)
+                    sources.setdefault(v["name"], []).append(rel)
                     gps_n += 1 if g else 0
                     total += 1
                 n_v += 1; pairs += 1
@@ -563,7 +616,36 @@ class Job:
         self.log(tr(f"   준비된 어안 사진 {total}장 (360 원본 {len(raws)}개), GPS 있는 사진 {gps_n}장 — 렌즈별 밝기 차이 보정을 켭니다",
                      f"   {total} fisheye images ready ({len(raws)} raw 360 videos), {gps_n} with GPS — brightness compensation between lenses on"))
         return dict(n=total, frames=pairs, use_gps=use_gps, pose_gps=use_gps, pano=False, video=True, lists=paths, exposure=True, pano_params=None,
-                    fish=dict(side=side, f0=f0, files=len(raws), paths=[str(v["path"]) for v in raws]))
+                    fish=dict(side=side, f0=f0, files=len(raws), paths=[str(v["path"]) for v in raws]), sources=sources)
+
+    def _check_inputs(self, best: Path, prep: dict, pick: dict, n_img: int):
+        """위치 계산 뒤: 입력(사진 폴더 · 영상)마다 붙은 사진 수를 세고, 통째로 · 대부분 빠진 입력이 있거나 전체가 기준(70%)에
+        못 미치면 학습 전에 멈춰서 물음 — 빠진 줄 모르고 몇 시간 학습한 뒤에야 알게 되는 일을 막음."""
+        from hd_colmap import read_images
+        names = {im["name"].replace("\\", "/") for im in read_images(best / "images.bin")}
+        rows = [(label, sum(1 for r in rels if r in names), len(rels)) for label, rels in (prep.get("sources") or {}).items()]
+        lost = [r for r in rows if r[2] >= 5 and r[1] < 0.5 * r[2]] if len(rows) > 1 else []
+        if len(rows) > 1:
+            for label, got, n in rows:
+                self.log(tr(f"     {label}: {got}/{n}장", f"     {label}: {got}/{n} images"))
+        low = pick["reg"] < 0.7 * n_img and not pick.get("forced")
+        if not lost and not low:
+            return
+        lines = [tr(f"{label}: {got}/{n}장", f"{label}: {got}/{n} images") + (tr(" — 빠짐", " — left out") if (label, got, n) in lost else "")
+                 for label, got, n in (rows if len(rows) > 1 else [])][:12]
+        if len(rows) > 13:
+            lines.append(tr(f"그 밖 {len(rows) - 12}개 입력", f"{len(rows) - 12} more inputs"))
+        lines.append(tr(f"전체 {pick['reg']}/{n_img}장의 촬영 위치를 계산했습니다", f"Camera poses were found for {pick['reg']} of {n_img} images"))
+        lines.append(tr("계속하면 위치를 계산한 사진만으로 만듭니다. 빠진 사진은 결과에 들어가지 않습니다.",
+                        "If you continue, only the images with poses are used. The others will not be in the result."))
+        if lost:
+            lines.append(tr("입력들이 서로 겹쳐 찍힌 장면이 적으면 하나로 이어지지 않습니다.",
+                            "Inputs are not joined when too few scenes are shared between them."))
+        title = (tr("위치를 계산하지 못한 입력이 있습니다", "Some inputs could not be placed") if lost
+                 else tr("위치를 계산하지 못한 사진이 많습니다", "Many images could not be placed"))
+        if self.ask("inputs", title, lines, [("continue", tr("빠진 채로 계속", "Continue without them")),
+                                             ("stop", tr("그만두기", "Stop"))]) != "continue":
+            raise Cancelled()
 
     def _fish_rig(self, colmap, env, db: Path, img: Path, prep: dict):
         """360 원본: 렌즈마다 따로 위치 계산 → 렌즈 보정값(초점·왜곡)과 두 렌즈 사이 회전을 구해 DB 에 넣고 리그(한 몸)로 묶음.
@@ -718,7 +800,7 @@ class Job:
             if single:                       # 두 렌즈를 묶지 못함 → 한 렌즈 결과만으로 계속
                 order = []
                 reg = len(read_images(single / "images.bin"))
-                tried.append(dict(dir=single, reg=reg, res=gps_check(single, img) if pose_gps else None, ok=True, n_models=1))
+                tried.append(dict(dir=single, reg=reg, res=gps_check(single, img) if pose_gps else None, ok=True, n_models=1, forced=True))
         for i, mapper in enumerate(order):
             sp = self.work / (f"sparse_{mapper}" + (f"_{order[:i].count(mapper) + 1}" if mapper in order[:i] else ""))
             if sp.exists():
@@ -756,7 +838,7 @@ class Job:
                 self.log(tr(f"   {mapper} 실패 ({e})", f"   {mapper} failed ({e})"))
                 continue
             models = sorted([d for d in sp.iterdir() if (d / "images.bin").exists()],
-                            key=lambda d: (d / "images.bin").stat().st_size, reverse=True)
+                            key=lambda d: (n_posed(d / "images.bin"), d.name), reverse=True)
             if not models:
                 self.log(tr(f"   {mapper}: 결과 없음", f"   {mapper}: no result"))
                 continue
@@ -777,6 +859,7 @@ class Job:
         if not pick["ok"]:
             self.log(tr("   주의: 점검 기준을 통과한 결과가 없어 가장 나은 결과로 계속합니다 (결과가 기울거나 어긋날 수 있음)", "   Note: no result passed the checks — continuing with the best one (the result may be tilted or misplaced)"))
         self.log(tr(f"   {pick['reg']}/{n_img}장 위치 계산", f"   {pick['reg']}/{n_img} images posed") + (tr(f" (조각 {pick['n_models']}개 중 가장 큰 것 사용)", f" (largest of {pick['n_models']} pieces used)") if pick["n_models"] > 1 else ""))
+        self._check_inputs(best, prep, pick, n_img)
         up = None
         if prep["fish"]:   # 360 원본: 렌즈 방향이 기종마다 달라(앞뒤·위아래) 사진만으로는 위를 모름 → 기울기 센서
             try:

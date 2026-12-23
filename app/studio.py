@@ -522,6 +522,8 @@ class H(BaseHTTPRequestHandler):
             if engines.INSTALL["state"] != "running":
                 threading.Thread(target=engines.install_engines, daemon=True).start()
             return self._json({"ok": True})
+        if u.path == "/api/answer":                   # 처리 중 물음(빠진 입력 등)에 답함
+            return self._json({"ok": bool(STATE["job"] and STATE["job"].answer(str(b.get("value") or "")))})
         if u.path == "/api/cancel":
             if STATE["job"]:
                 STATE["job"].cancel()
