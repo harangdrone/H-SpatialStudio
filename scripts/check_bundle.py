@@ -146,10 +146,17 @@ def main(argv):
         if need_licenses:
             have = {f.name.lower() for f in (root / "licenses").glob("*")}
             bad += [f"license text is missing: licenses/{n}" for n in REQUIRED_COLMAP if n.lower() not in have]
+            if "openblas.txt" in have and "openblas-gotoblas_00license.txt" not in have:
+                bad.append("license text is missing: licenses/openblas-GotoBLAS_00License.txt")
+            ms = root / "licenses" / "microsoft-visual-cpp-runtime.txt"
+            if any(root.rglob("vcruntime140*.dll")) and not (ms.is_file() and "not covered by the open source licenses" in ms.read_text(encoding="utf-8-sig", errors="replace")):
+                bad.append("the notice for the Microsoft runtime files is missing or old")
         for lib in root.rglob("*avcodec*"):               # FFmpeg libraries must come with the LGPL text and the build notes
             top = root / lib.relative_to(root).parts[0]
-            names = {f.name for f in top.rglob("*") if f.is_file()} | {f.name for f in root.rglob("ffmpeg*/*") if f.is_file()}
+            names = {f.name for f in top.rglob("*") if f.is_file()} | {f.name for d in root.rglob("ffmpeg*") if d.is_dir() for f in d.rglob("*") if f.is_file()}
             bad += [f"FFmpeg license file is missing: {n}" for n in ("COPYING.LGPLv2.1", "FFMPEG-BUILD.txt") if n not in names]
+            if any(root.rglob("libwinpthread*.dll")) and "COPYING.MinGW-w64-runtime.txt" not in names:
+                bad.append("MinGW-w64 runtime notice is missing: COPYING.MinGW-w64-runtime.txt")
             break
         for b in bad:
             print(f"{a}: {b}")
