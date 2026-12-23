@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Check that a built program folder contains only the allowed third-party components.
 
-    python tools/check_bundle.py [--licenses] <folder> [<folder> ...]
+    python tools/check_bundle.py [--licenses] [--no-local-paths] <folder> [<folder> ...]
 
 Run at the end of every build, before anything is uploaded. It fails (exit code 1) when
   - a native library is not on the allowed list below (a new one must be reviewed and added on purpose),
   - a binary carries the marker of a component that is not allowed, or build options that are not allowed,
   - an engine folder has no license texts, a COLMAP package (--licenses) lacks one of the required license files,
     or FFmpeg libraries come without the LGPL text and the build notes.
+With --no-local-paths it also fails when a file (native or not) carries a path of the build machine: a home folder,
+the name of the user who runs the check, or a Homebrew folder.
 What a library says about its own license is not used.
 """
 from __future__ import annotations
@@ -90,8 +92,24 @@ def is_python_module(p: Path) -> bool:
     return bool(re.search(r"\.(cpython-\d+[\w-]*|abi3|cp3\d+-[\w]+)\.(so|pyd)$", p.name.lower())) or p.suffix.lower() == ".pyd"
 
 
-def check(root: Path) -> list:
+def local_path_re():
+    import getpass
+    pats = [rb"/Users/", rb"/home/[a-z]", rb"/opt/homebrew", rb"/usr/local/Cellar", rb"C:[\\/]Users[\\/]"]
+    user = getpass.getuser()
+    if len(user) > 3 and user not in ("runner", "root", "runneradmin"):
+        pats.append(re.escape(user.encode()))
+    return re.compile(b"|".join(pats))
+
+
+def check(root: Path, paths: bool = False) -> list:
     bad = []
+    if paths:
+        lp = local_path_re()
+        for p in sorted(root.rglob("*")):
+            if p.is_file() and not p.is_symlink():
+                hits = lp.findall(p.read_bytes())
+                if hits:
+                    bad.append(f"{len(hits)} local path(s) such as {hits[0].decode('latin1')!r} in {p.relative_to(root)}")
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.is_symlink() or not is_native(p):
             continue
@@ -112,8 +130,8 @@ def check(root: Path) -> list:
 
 
 def main(argv):
-    need_licenses = "--licenses" in argv
-    argv = [x for x in argv if x != "--licenses"]
+    need_licenses, paths = "--licenses" in argv, "--no-local-paths" in argv
+    argv = [x for x in argv if x not in ("--licenses", "--no-local-paths")]
     if not argv:
         print(__doc__)
         return 2
@@ -124,7 +142,7 @@ def main(argv):
             print(f"{a}: not a folder")
             code = 1
             continue
-        bad = check(root)
+        bad = check(root, paths)
         if need_licenses:
             have = {f.name.lower() for f in (root / "licenses").glob("*")}
             bad += [f"license text is missing: licenses/{n}" for n in REQUIRED_COLMAP if n.lower() not in have]
