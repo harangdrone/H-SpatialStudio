@@ -6,7 +6,8 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드이며 Apache Li
 
 | 이름 | 용도 | 라이선스 | 배포처 |
 |---|---|---|---|
-| COLMAP 4.2.1 | 사진 위치 계산 (SfM) | BSD-3-Clause. 배포판에 든 의존 라이브러리(Qt · Ceres · CUDA 런타임 등)는 각자의 라이선스 — engines/colmap 폴더의 라이선스 파일 참고 | https://github.com/colmap/colmap |
+| COLMAP 4.2.1 — 하랑드론이 공개 소스에서 직접 빌드([H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | 사진 위치 계산 (SfM) | BSD-3-Clause. 화면(GUI) · OpenGL · CUDA · CGAL · LSD 없이 빌드, 고친 것은 빌드 파일 두 곳뿐. 함께 연결된 라이브러리는 각자의 라이선스 — 원문은 engines/colmap/licenses, 빌드 내용은 engines/colmap/BUILD-INFO.txt | https://github.com/colmap/colmap |
+| hs-media (하랑드론, [H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | H.265 영상 · HEIC 사진을 운영체제 해독기로 읽기 | Apache-2.0 | https://github.com/harangdrone/H-Spatial-Builds |
 | Brush — 하랑드론 포크 [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush) (공식 저장소 2026-11-22 커밋 d43bd1e 기반) | 3DGS 학습 | Apache-2.0. **하랑드론이 수정함**(릴리스 hs-v1.0.0-dev.4): 사진별 밝기·색 보정, 학습 고침·속도 개선, 최적화 메모리 줄이기, 그래픽 메모리 지키기, 이어서 학습할 수 있는 체크포인트, 학습이 멈추면 0 이 아닌 종료 코드 — 소스·변경 목록(CHANGES.md)·실행 파일은 포크 저장소에, 설치 폴더 engines/brush 에도 LICENSE · CHANGES.md · SOURCE.txt | https://github.com/ArthurBrussee/brush (원본) |
 
 ## 처음 쓸 때 내려받는 모델 (자동 분류에서만)
@@ -27,7 +28,7 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드이며 Apache Li
 | scikit-image | 메시: 마칭 큐브 | BSD-3-Clause |
 | fast-simplification | 메시: 면 수 줄이기 | MIT |
 | ONNX Runtime (윈도: onnxruntime-gpu 1.26, CUDA 12 판) | 자동 분류: 모델 실행 | MIT — 고지는 onnxruntime/ThirdPartyNotices.txt. NVIDIA CUDA · cuDNN 은 넣지 않음, 사용자가 깔면 NVIDIA 약관에 따라 씀 |
-| PyAV | 영상 프레임 · HEIC 사진 읽기 | BSD-3-Clause — 포함된 FFmpeg 라이브러리는 LGPL-3.0(동적 연결, 수정 없음, 소스: https://ffmpeg.org) |
+| PyAV 19.0.2 + FFmpeg 9.0.2 — 하랑드론이 직접 빌드([H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | 영상 프레임 읽기(H.265 제외) | PyAV: BSD-3-Clause. FFmpeg: LGPL-2.1 이상 — 공식 소스 그대로(https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz), 동적 연결(av 폴더의 라이브러리를 같은 버전의 다른 빌드로 바꿀 수 있음), 인코더와 H.265 · H.266 해독기 없이 빌드. 라이선스 원문과 빌드 옵션: licenses/ffmpeg |
 | pywebview | 프로그램 창 | BSD-3-Clause (윈도: Microsoft Edge WebView2 · pythonnet MIT / 맥: pyobjc MIT) |
 | three.js 0.180 | 내장 뷰어 | MIT (ui/vendor/LICENSE-three.txt) |
 | Spark | 내장 뷰어 3DGS 그리기 | MIT (ui/vendor/LICENSE-spark.txt) |

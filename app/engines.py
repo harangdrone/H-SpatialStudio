@@ -31,15 +31,16 @@ def _first(paths):
 
 
 def find_colmap() -> str | None:
+    """engines/colmap 은 우리 빌드(H-Spatial-Builds — BUILD-INFO.txt 가 든 것)만 씀. 예전에 받은 다른 배포판 폴더는 없는 것으로 보고 다시 받음."""
     e = app_dir() / "engines" / "colmap"
-    return _first([
-        os.environ.get("HD_COLMAP"),
-        e / f"COLMAP{EXE}" if IS_WIN else None,            # 윈도 배포판: COLMAP.bat 대신 bin/colmap.exe
-        e / "bin" / f"colmap{EXE}",
-        e / f"colmap{EXE}",
-        *((sorted(e.rglob("Contents/MacOS/colmap")) + sorted(e.rglob("bin/colmap"))) if (e.is_dir() and not IS_WIN) else []),
-        shutil.which("colmap"),
-    ])
+    ours = [e / "bin" / f"colmap{EXE}"] if (e / "BUILD-INFO.txt").is_file() else []
+    return _first([os.environ.get("HD_COLMAP"), *ours, shutil.which("colmap")])
+
+
+def find_media() -> str | None:
+    """hs-media — H.265 영상 · HEIC 사진을 운영체제 해독기로 읽는 작은 프로그램(app/osmedia.py 가 부름)."""
+    e = app_dir() / "engines" / "media"
+    return _first([os.environ.get("HD_MEDIA"), e / f"hs-media{EXE}"])
 
 
 def find_brush() -> str | None:
@@ -123,9 +124,11 @@ def gpu_total_gb() -> float | None:
 
 
 # ── 처음 실행 때 엔진 내려받기 ──
-# COLMAP: 공식 배포판 그대로. Brush: 하랑드론 포크(H-Spatial-Brush, Apache-2.0) 릴리스 —
+# COLMAP · hs-media: 하랑드론 빌드 저장소(H-Spatial-Builds) 릴리스 — 소스에서 직접 빌드, 넣은 부품과 라이선스 원문은 묶음 안 licenses/ 에.
+# Brush: 하랑드론 포크(H-Spatial-Brush, Apache-2.0) 릴리스 —
 # upstream 고정 커밋 + 사진별 밝기·색 보정 + 3D 필터 중복 수정·화면 크기 분할 0.3(dev.2) + 큰 사진 노출 보정 장치 손실 수정(dev.3) + 메모리 지키기·체크포인트·이어서 학습(dev.4). 버전은 BRUSH_TAG 하나로 관리(포크 저장소 CHANGES.md 참고).
 COLMAP_TAG = "4.2.1"
+BUILDS_REPO, BUILDS_TAG = "harangdrone/H-Spatial-Builds", "r1"
 BRUSH_REPO, BRUSH_TAG = "harangdrone/H-Spatial-Brush", "hs-v1.0.0-dev.4"
 
 
@@ -138,19 +141,25 @@ def engine_assets(target: str | None = None):
     mac = sys.platform == "darwin" if not target else target.startswith("mac")
     win = IS_WIN if not target else target.startswith("win")
     if win:
-        cuda = has_nvidia() if not target else target == "win-cuda"
-        c = "colmap-x64-windows-cuda.zip" if cuda else "colmap-x64-windows-nocuda.zip"
         t = "x86_64-pc-windows-msvc"
     elif mac and (target == "mac-arm64" or platform.machine() == "arm64"):
-        c, t = "colmap-arm64-macos.zip", "aarch64-apple-darwin"
+        t = "aarch64-apple-darwin"
     elif mac:
-        c, t = None, "x86_64-apple-darwin"
+        t = "x86_64-apple-darwin"
     else:
-        c, t = None, "x86_64-unknown-linux-gnu"
-    b = f"hs-brush-cli-{t}." + ("zip" if win else "tar.xz")
+        t = "x86_64-unknown-linux-gnu"
+    ext = "zip" if win else "tar.xz"
+    ours = t in ("x86_64-pc-windows-msvc", "aarch64-apple-darwin")       # 우리 빌드가 있는 대상
+    b = f"hs-brush-cli-{t}.{ext}"
     base = f"https://github.com/{BRUSH_REPO}/releases/download/{BRUSH_TAG}/{b}"
+    builds = f"https://github.com/{BUILDS_REPO}/releases/download/{BUILDS_TAG}/"
+
+    def built(name, lic):
+        f = f"{name}-{t}.{ext}"
+        return dict(url=builds + f, name=f, license=lic, sha256=builds + f + ".sha256", tag=BUILDS_TAG) if ours else None
     return {
-        "colmap": dict(url=f"https://github.com/colmap/colmap/releases/download/{COLMAP_TAG}/{c}", name=c, license="BSD-3-Clause") if c else None,
+        "colmap": built("hs-colmap", "BSD-3-Clause"),
+        "media": built("hs-media", "Apache-2.0"),
         "brush": dict(url=base, name=b, license="Apache-2.0", sha256=base + ".sha256", tag=BRUSH_TAG),
     }
 
@@ -212,7 +221,7 @@ def _extract(arc: Path, dest: Path):
         shutil.rmtree(tmp, ignore_errors=True)
     if not IS_WIN:
         for f in dest.rglob("*"):
-            if f.is_file() and not f.is_symlink() and (f.name in ("colmap", "brush_app", "brush-cli") or f.parent.name in ("bin", "MacOS")):
+            if f.is_file() and not f.is_symlink() and (f.name in ("colmap", "brush_app", "brush-cli", "hs-media") or f.parent.name in ("bin", "MacOS")):
                 f.chmod(f.stat().st_mode | 0o111)
 
 
@@ -228,7 +237,7 @@ def install_engines():
     try:
         eng = app_dir() / "engines"
         eng.mkdir(exist_ok=True)
-        todo = [(k, engine_assets()[k]) for k, finder in (("colmap", find_colmap), ("brush", find_brush)) if not finder() and engine_assets()[k]]
+        todo = [(k, engine_assets()[k]) for k, finder in (("colmap", find_colmap), ("brush", find_brush), ("media", find_media)) if not finder() and engine_assets()[k]]
         missing = [a["name"] for _, a in todo if not netcfg.find_package(a["name"])]
         if missing and netcfg.offline():
             raise RuntimeError(tr("오프라인 설정이라 내려받지 않습니다. 이 파일을 폴더에 두고 '폴더에서 설치'를 누르세요: ",
@@ -272,5 +281,5 @@ def install_engines():
 
 def describe():
     import netcfg
-    return {"colmap": find_colmap(), "brush": find_brush(), "platform": sys.platform, "nvidia": has_nvidia(),
+    return {"colmap": find_colmap(), "brush": find_brush(), "media": find_media(), "platform": sys.platform, "nvidia": has_nvidia(),
             "install": dict(INSTALL), "assets": engine_assets(), "net": netcfg.get()}

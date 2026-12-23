@@ -6,7 +6,8 @@ The H-Spatial Studio program itself is H-Spatial (Harang Drone) code, licensed u
 
 | Name | Purpose | License | Source |
 |---|---|---|---|
-| COLMAP 4.2.1 | Camera pose estimation (SfM) | BSD-3-Clause. Libraries inside the release (Qt, Ceres, CUDA runtime, etc.) keep their own licenses — see the license files in engines/colmap | https://github.com/colmap/colmap |
+| COLMAP 4.2.1 — built by Harang Drone from the public source ([H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | Camera pose estimation (SfM) | BSD-3-Clause. Built without the graphical interface, OpenGL, CUDA, CGAL and LSD, with two changes to the build files only. The libraries linked into it keep their own licenses — all texts are in engines/colmap/licenses, the build details in engines/colmap/BUILD-INFO.txt | https://github.com/colmap/colmap |
+| hs-media (Harang Drone, [H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | Reads H.265 video and HEIC photos through the decoders of the operating system | Apache-2.0 | https://github.com/harangdrone/H-Spatial-Builds |
 | Brush — H-Spatial fork [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush) (based on upstream commit d43bd1e of 2026-11-22) | 3DGS training | Apache-2.0. **Modified by Harang Drone** (release hs-v1.0.0-dev.4): per-photo brightness/colour compensation, training fixes and speed-ups, lower optimizer memory, GPU memory guard, resumable checkpoints and a non-zero exit code when training stops. The fork's source, its full list of changes (CHANGES.md) and the binaries are in the fork repository; LICENSE, CHANGES.md and SOURCE.txt are also in engines/brush of the installation | https://github.com/ArthurBrussee/brush (original) |
 
 ## Models downloaded on first use (auto classification only)
@@ -27,7 +28,7 @@ The H-Spatial Studio program itself is H-Spatial (Harang Drone) code, licensed u
 | scikit-image | Mesh: marching cubes | BSD-3-Clause |
 | fast-simplification | Mesh: reducing the face count | MIT |
 | ONNX Runtime (Windows: onnxruntime-gpu 1.26, CUDA 12 build) | Auto classification: running the models | MIT — notices in onnxruntime/ThirdPartyNotices.txt. NVIDIA CUDA and cuDNN are not included; if the user installs them, they are used under NVIDIA's own terms |
-| PyAV | Reading video frames and HEIC photos | BSD-3-Clause — the bundled FFmpeg libraries are LGPL-3.0 (dynamically linked, unmodified, source: https://ffmpeg.org) |
+| PyAV 19.0.2 with FFmpeg 9.0.2 — built by Harang Drone ([H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | Reading video frames (not H.265) | PyAV: BSD-3-Clause. FFmpeg: LGPL-2.1-or-later — unchanged official source (https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz), linked dynamically (the libraries in the av folder can be replaced by another build of the same version), built without encoders and without H.265/H.266 decoders. License texts and the exact build options: licenses/ffmpeg |
 | pywebview | Program window | BSD-3-Clause (Windows: Microsoft Edge WebView2 · pythonnet MIT / macOS: pyobjc MIT) |
 | three.js 0.180 | Built-in viewer | MIT (ui/vendor/LICENSE-three.txt) |
 | Spark | 3DGS rendering in the built-in viewer | MIT (ui/vendor/LICENSE-spark.txt) |

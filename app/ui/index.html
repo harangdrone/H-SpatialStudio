@@ -109,7 +109,7 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
       <div class="hint" data-man="studio-engines" style="margin-top:8px"></div>
     </section>
     <h2><span data-en="Photos · videos">사진 · 영상</span> <button class="q" data-q="qIn">?</button></h2>
-    <div class="help" id="qIn" data-man="studio-inputs" hidden data-en="&lt;b&gt;Photos&lt;/b&gt; JPG · PNG · HEIC · TIFF · DNG, 10 or more&lt;br&gt;&lt;b&gt;Videos&lt;/b&gt; MP4 · MOV&lt;br&gt;&lt;b&gt;360°&lt;/b&gt; photos, videos and raw recordings (.insv · .OSV)&lt;br&gt;Mixing them is fine, but if there are raw 360 recordings, only those are used.&lt;br&gt;If the photos or videos have GPS, the result is placed at its real position on the map."><b>사진</b> JPG · PNG · HEIC · TIFF · DNG, 10장 이상<br><b>영상</b> MP4 · MOV<br><b>360도</b> 사진 · 영상 · 원본(.insv · .OSV)<br>섞어서 넣어도 됩니다. 단, 360도 원본이 있으면 그것만 씁니다.<br>GPS 가 있는 사진 · 영상이면 결과가 지도 위 제자리에 놓입니다.</div>
+    <div class="help" id="qIn" data-man="studio-inputs" hidden data-en="&lt;b&gt;Photos&lt;/b&gt; JPG · PNG · HEIC · TIFF · DNG, 10 or more&lt;br&gt;&lt;b&gt;Videos&lt;/b&gt; MP4 · MOV&lt;br&gt;&lt;b&gt;360°&lt;/b&gt; photos, videos and raw recordings (.insv · .OSV)&lt;br&gt;Mixing them is fine, but if there are raw 360 recordings, only those are used.&lt;br&gt;If the photos or videos have GPS, the result is placed at its real position on the map.&lt;br&gt;H.265 video and HEIC photos are read with the decoder of this computer (Windows: HEVC and HEIF extensions from the Microsoft Store)."><b>사진</b> JPG · PNG · HEIC · TIFF · DNG, 10장 이상<br><b>영상</b> MP4 · MOV<br><b>360도</b> 사진 · 영상 · 원본(.insv · .OSV)<br>섞어서 넣어도 됩니다. 단, 360도 원본이 있으면 그것만 씁니다.<br>GPS 가 있는 사진 · 영상이면 결과가 지도 위 제자리에 놓입니다.<br>H.265 영상 · HEIC 사진은 이 컴퓨터의 해독기로 읽습니다(윈도: Microsoft Store 의 HEVC · HEIF 확장).</div>
     <div class="drop" id="dropIn">
       <div class="big"><i data-i="upload"></i><span data-en="Drop folders or files here">폴더나 파일을 끌어다 놓기</span></div>
       <div class="row"><button class="sm" id="btnPhotos"><i data-i="folderOpen"></i><span data-en="Select folder">폴더 선택</span></button><button class="sm" id="btnFiles"><i data-i="file"></i><span data-en="Select files">파일 선택</span></button></div>
@@ -468,19 +468,20 @@ $("btnOut").onclick = async () => { const r = await api("/api/pick", { kind: "ou
 // ── 엔진 ──
 function showEngines(e) {
   engines = e;
-  const need = !e.colmap || !e.brush, st = e.install, run = st.state === "running";
+  const need = !e.colmap || !e.brush || (!e.media && e.assets.media), st = e.install, run = st.state === "running";
   $("engCard").hidden = !need && !run;
   $("about").innerHTML = `<span>Studio</span><b>${version}</b><span>COLMAP</span><b>${e.colmap ? T("준비됨", "Ready") : T("없음", "Missing")}</b><span>Brush</span><b>${e.brush ? T("준비됨", "Ready") : T("없음", "Missing")}</b>`;
   if (!need && !run) return;
   const a = e.assets, list = [], off = e.net && e.net.offline;
-  if (!e.colmap && a.colmap) list.push(`COLMAP — ${a.colmap.name} (${a.colmap.license}, ${e.nvidia ? T("NVIDIA 그래픽용", "NVIDIA GPU build") : T("CPU 용", "CPU build")})`);
+  if (!e.colmap && a.colmap) list.push(`COLMAP — ${a.colmap.name} (${a.colmap.license})`);
+  if (!e.media && a.media) list.push(`${T("영상 · 사진 읽기 도우미", "Video and photo reader")} — ${a.media.name} (${a.media.license})`);
   if (!e.brush && a.brush) list.push(`Brush — ${a.brush.name} (${a.brush.license})`);
   $("engText").textContent = off ? T("오프라인입니다. 엔진 파일이 있는 폴더를 골라 주세요.", "Offline. Choose the folder with the engine files.") : T("처음 한 번만 인터넷에서 받습니다.", "Downloaded once, the first time only.");
   $("engFiles").innerHTML = list.map(esc).join("<br>") + "<br>" + T("공식 배포처(GitHub)에서 받아 이 프로그램 폴더의 engines 에 둡니다. 인터넷이 없으면 위 파일을 폴더에 담아 와 '폴더에서 설치'를 누르세요.", "They come from the official GitHub releases and are kept in the engines folder of this program. Without internet, bring the files above in a folder and choose ‘Install from folder’.");
   $("btnEng").hidden = !!off; $("engBtns").hidden = run; $("engBarBox").hidden = !run;
   if (run) {
     $("engBar").style.width = ((st.total ? st.done / st.total : 0) * 100).toFixed(1) + "%";
-    $("engState").textContent = `${st.kind === "colmap" ? "COLMAP" : "Brush"} ${T("받는 중", "downloading")} ${(st.done / 1e6).toFixed(0)} / ${(st.total / 1e6).toFixed(0)} MB`;
+    $("engState").textContent = `${st.kind === "colmap" ? "COLMAP" : st.kind === "media" ? T("읽기 도우미", "Reader") : "Brush"} ${T("받는 중", "downloading")} ${(st.done / 1e6).toFixed(0)} / ${(st.total / 1e6).toFixed(0)} MB`;
   } else $("engState").innerHTML = st.state === "failed" ? `<span class="err">${T("실패: ", "Failed: ")}${esc(st.error)}</span>` : "";
 }
 $("btnEng").onclick = () => api("/api/engines/install", {});

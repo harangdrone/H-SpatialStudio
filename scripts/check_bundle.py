@@ -36,13 +36,14 @@ ALLOWED = {
     # pywebview (Windows: WebView2 loader and pythonnet)
     "webview2loader", "microsoft.web.webview2.core", "microsoft.web.webview2.winforms", "python.runtime", "clrloader", "nethost", "webbrowserinterop.x64", "webbrowserinterop.x86",
     # engines
-    "colmap", "brush-cli",
+    "colmap", "brush-cli", "hs-media",
 }
 
 # Markers of components and build options that must not be in a build.
 FORBIDDEN = [rb"--enable-gpl", rb"--enable-nonfree", rb"SiftMatchGPU", rb"GlobalUtil", rb"PyramidGL", rb"LSD Error", rb"CGAL ERROR",
              rb"cholmod_l?_super_numeric", rb"cholmod_l?_updown", rb"cholmod_l?_sdmult", rb"SuiteSparseQR_factorize", rb"spqr_assemble",
-             rb"x265 \[info\]", rb"libx26[45]", rb"libmp3lame"]
+             rb"x265 \[info\]", rb"libx26[45]", rb"libmp3lame",
+             rb"hevc native decoder", rb"Decoding VPS", rb"VVC_MAX_TILES_PER_AU", rb"libde265", rb"libheif"]
 FORBIDDEN_RE = re.compile(b"|".join(b"(?:" + m + b")" for m in FORBIDDEN))
 
 
