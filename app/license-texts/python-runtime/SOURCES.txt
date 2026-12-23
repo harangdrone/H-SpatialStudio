@@ -1,0 +1,8 @@
+openssl-LICENSE.txt: https://github.com/openssl/openssl LICENSE.txt at openssl-3.0.11 (commit 6ba3884c3235e1bb474b379026087f8216afacf4)
+libffi-LICENSE.txt: https://github.com/libffi/libffi LICENSE at v3.4.4 (commit f24180be1367f942824365b131ae894b9c769c7d)
+expat-COPYING.txt: https://github.com/libexpat/libexpat expat/COPYING at R_2_5_0 (commit 654d2de0da85662fcc7644a7acd7c2dd2cfb21f0)
+zlib-LICENSE.txt: https://github.com/madler/zlib LICENSE at v1.3.1 (commit 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf)
+sqlite-LICENSE.md: https://github.com/sqlite/sqlite LICENSE.md at version-3.43.1 (commit f1f6a0bba16895215150081e55dda0d960494773)
+xz-COPYING.txt: https://github.com/tukaani-project/xz COPYING at v5.4.4 (commit 03c51c5c08fe3579d8bbc8eea8251a1128001330)
+bzip2-LICENSE.txt: https://sourceware.org/git/bzip2.git LICENSE at bzip2-1.0.8
+mpdecimal-LICENSE.txt: the libmpdec section of Doc/license.rst of Python 3.12 (https://docs.python.org/3.12/license.html#libmpdec)

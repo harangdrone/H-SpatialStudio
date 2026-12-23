@@ -78,7 +78,7 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
            "--hidden-import", "hd_mesh", "--hidden-import", "hd_holes", "--hidden-import", "hd_texture", "--hidden-import", "hd_segment",
            "--hidden-import", "extensions", "--hidden-import", "hd_net", "--hidden-import", "certifi", "--collect-data", "certifi",
            "--collect-submodules", "skimage.measure", "--collect-all", "fast_simplification", "--collect-all", "onnxruntime",
-           "--exclude-module", "scipy.odr", "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
+           "--exclude-module", "scipy.odr", "--exclude-module", "curses", "--exclude-module", "_curses", "--exclude-module", "_curses_panel", "--exclude-module", "readline", "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
            "--distpath", str(dist), "--workpath", str(build), "--specpath", str(build), str(HERE / "studio.py")]
     if IS_MAC:
         cmd += ["--osx-bundle-identifier", "com.hspatial.studio"]
@@ -102,6 +102,16 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
         for f in gone:
             f.unlink()
         print("NVIDIA DLL 뺌:", ", ".join(sorted(f.name for f in gone)) or "없음")
+    # pywebview 가 싣고 오는 다른 플랫폼 파일을 뺌: 맥에는 윈도 DLL 전부, 윈도에는 x64 가 아닌 것 · 안드로이드 파일
+    for lib in [d for d in app.rglob("webview/lib") if d.is_dir()]:
+        drop = list(lib.iterdir()) if not IS_WIN else (
+            [lib / "pywebview-android.jar", lib / "WebBrowserInterop.x86.dll", lib / "runtimes" / "win-arm64", lib / "runtimes" / "win-x86"])
+        for f in drop:
+            if f.is_dir():
+                shutil.rmtree(f)
+            elif f.exists():
+                f.unlink()
+        print("pywebview: 다른 플랫폼 파일 뺌 —", ", ".join(sorted(f.name for f in drop)))
     # 엔진·문서가 놓일 곳: 윈도 = 실행 파일 옆, 맥 = .app/Contents/MacOS (실행 파일 옆)
     home = app / "Contents" / "MacOS" if IS_MAC else app
     (home / "engines").mkdir(exist_ok=True)
@@ -183,6 +193,9 @@ def python_licenses(out: Path):
     else:
         (out / f"Python-{sys.version.split()[0]}").mkdir(exist_ok=True)
         shutil.copy(py[0], out / f"Python-{sys.version.split()[0]}" / "LICENSE.txt")
+        # Python 에 딸려 오는 라이브러리(OpenSSL · SQLite · libffi · expat · mpdecimal · zlib · bzip2 · xz)의 글 — 각 프로젝트에서 받아 둔 것
+        for f in sorted((HERE / "license-texts" / "python-runtime").iterdir()):
+            shutil.copy(f, out / f"Python-{sys.version.split()[0]}" / f.name)
     mpl = []                                               # MPL-2.0: 고치지 않고 쓰는 패키지의 버전과 그 버전 소스 주소
     for d in metadata.distributions():
         lic = " ".join([d.metadata.get("License-Expression") or "", (d.metadata.get("License") or "")[:60]] + (d.metadata.get_all("Classifier") or []))
@@ -197,7 +210,7 @@ def python_licenses(out: Path):
 
 def check_bundle(app: Path):
     """넣어도 되는 부품만 들어 있는지(scripts/check_bundle.py) — 걸리면 빌드를 멈춤. 설치 파일을 만들기 전에 부름."""
-    subprocess.check_call([sys.executable, str(ROOT / "scripts" / "check_bundle.py"), str(app)])
+    subprocess.check_call([sys.executable, str(ROOT / "scripts" / "check_bundle.py"), "--notices", str(app)])
 
 
 def bundle_engines(home: Path):

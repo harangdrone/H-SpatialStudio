@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that a built program folder contains only the allowed third-party components.
 
-    python tools/check_bundle.py [--licenses] [--no-local-paths] <folder> [<folder> ...]
+    python tools/check_bundle.py [--licenses] [--no-local-paths] [--notices] <folder> [<folder> ...]
 
 Run at the end of every build, before anything is uploaded. It fails (exit code 1) when
   - a native library is not on the allowed list below (a new one must be reviewed and added on purpose),
@@ -129,9 +129,82 @@ def check(root: Path, paths: bool = False) -> list:
     return bad
 
 
+# --notices: which license text in the program folder covers each native file. Patterns are relative to the folder that
+# holds licenses/ ; PKG stands for licenses/python/<distribution>-<version>/ . A native file without an entry, or whose
+# text is missing, fails the check.
+PY = "licenses/python/Python-*/"
+BY_PACKAGE = {  # folder of a Python package -> distribution name(s)
+    "numpy": ["numpy"], "scipy": ["scipy"], "skimage": ["scikit-image", "scikit_image"], "PIL": ["pillow", "Pillow"], "av": ["av"],
+    "onnxruntime": ["onnxruntime", "onnxruntime-gpu", "onnxruntime_gpu"], "webview": ["pywebview"], "fast_simplification": ["fast_simplification", "fast-simplification"],
+    "objc": ["pyobjc-core", "pyobjc_core"], "PyObjCTools": ["pyobjc-core", "pyobjc_core"], "AppKit": ["pyobjc-framework-Cocoa", "pyobjc_framework_Cocoa"],
+    "Foundation": ["pyobjc-framework-Cocoa", "pyobjc_framework_Cocoa"], "CoreFoundation": ["pyobjc-framework-Cocoa", "pyobjc_framework_Cocoa"],
+    "WebKit": ["pyobjc-framework-WebKit", "pyobjc_framework_WebKit"], "Quartz": ["pyobjc-framework-Quartz", "pyobjc_framework_Quartz"],
+    "Security": ["pyobjc-framework-Security", "pyobjc_framework_Security"],
+    "UniformTypeIdentifiers": ["pyobjc-framework-UniformTypeIdentifiers", "pyobjc_framework_UniformTypeIdentifiers"],
+    "clr_loader": ["clr_loader", "clr-loader"], "pythonnet": ["pythonnet"], "cffi": ["cffi"], "charset_normalizer": ["charset-normalizer", "charset_normalizer"],
+    "yaml": ["PyYAML", "pyyaml"], "markupsafe": ["MarkupSafe", "markupsafe"], "win32": ["pywin32"], "win32com": ["pywin32"],
+    "pywin32_system32": ["pywin32"], "pythonwin": ["pywin32"],
+}
+PILLOW = ["pillow", "Pillow"]
+BY_NAME = {  # native file (as base_name gives it) -> patterns, any one of which must match
+    "hspatialstudio": ["licenses/python/pyinstaller-*/*"],
+    **{n: [PY + "LICENSE.txt"] for n in ("python", "python3", "python312", "libpython3.12")},
+    "libcrypto": [PY + "openssl-*"], "libssl": [PY + "openssl-*"], "_ssl": [PY + "openssl-*"], "_hashlib": [PY + "openssl-*"],
+    "libffi": [PY + "libffi-*"], "_ctypes": [PY + "libffi-*"], "libsqlite3": [PY + "sqlite-*"], "sqlite3": [PY + "sqlite-*"], "_sqlite3": [PY + "sqlite-*"],
+    "liblzma": [PY + "xz-*"], "_lzma": [PY + "xz-*"], "_bz2": [PY + "bzip2-*"], "libmpdec": [PY + "mpdecimal-*"], "_decimal": [PY + "mpdecimal-*"],
+    "libexpat": [PY + "expat-*"], "pyexpat": [PY + "expat-*"], "_elementtree": [PY + "expat-*"], "zlib1": [PY + "zlib-*"], "zlib": [PY + "zlib-*"],
+    **{n: ["licenses/microsoft-visual-cpp-runtime.txt"] for n in ("vcruntime140", "vcruntime140_1", "vcruntime140_threads", "msvcp140", "msvcp140_1",
+                                                                 "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "msvcp140-", "concrt140", "vcomp140", "ucrtbase")},
+    **{n: ["licenses/ffmpeg/COPYING.LGPLv2.1"] for n in ("libavcodec", "libavdevice", "libavfilter", "libavformat", "libavutil", "libswresample", "libswscale",
+                                                         "avcodec", "avdevice", "avfilter", "avformat", "avutil", "swresample", "swscale")},
+    "libgcc_s_seh": ["licenses/ffmpeg/**/COPYING.RUNTIME"], "libwinpthread": ["licenses/ffmpeg/**/COPYING.MinGW-w64-runtime.txt"],
+    **{n: [f"licenses/python/{d}-*/*" for d in PILLOW] for n in ("libjpeg", "libpng16", "libtiff", "libwebp", "libwebpmux", "libwebpdemux", "libsharpyuv", "liblcms2",
+                                                                 "libopenjp2", "libfreetype", "libharfbuzz", "libbrotlicommon", "libbrotlidec", "libxcb", "libxau", "libavif",
+                                                                 "libz.1.3.1.zlib-ng")},
+    **{n: ["licenses/python/numpy-*/*", "licenses/python/scipy-*/*"] for n in ("libopenblas", "libscipy_openblas", "libscipy_openblas64_")},
+    **{n: ["licenses/python/onnxruntime*/*"] for n in ("libonnxruntime", "onnxruntime", "onnxruntime_providers_shared", "onnxruntime_providers_cuda",
+                                                       "onnxruntime_pybind11_state", "libonnxruntime_providers_shared", "directml")},
+    **{n: ["licenses/microsoft-webview2.txt"] for n in ("webview2loader", "microsoft.web.webview2.core", "microsoft.web.webview2.winforms")},
+    "python.runtime": ["licenses/python/pythonnet-*/*"], "clrloader": ["licenses/python/clr_loader-*/*", "licenses/python/clr-loader-*/*"],
+    "nethost": ["licenses/microsoft-dotnet.txt"], "webbrowserinterop.x64": ["licenses/python/pywebview-*/*"],
+    **{n: ["licenses/python/pywin32-*/*"] for n in ("pywintypes312", "pythoncom312", "mfc140u", "_win32sysloader")},
+    "_cffi_backend": ["licenses/python/cffi-*/*"],
+}
+
+
+def check_notices(root: Path) -> list:
+    """Every native file outside engines/ must be covered by a license text in the program folder."""
+    homes = [p.parent.parent for p in root.rglob("licenses/python") if p.is_dir()]
+    if not homes:
+        return [f"no licenses/python folder in {root.name}"]
+    home, bad, seen = homes[0], [], {}
+
+    def has(pattern):
+        if pattern not in seen:
+            seen[pattern] = any(f.is_file() and f.stat().st_size > 0 for f in home.glob(pattern))
+        return seen[pattern]
+
+    for p in sorted(root.rglob("*")):
+        if not p.is_file() or p.is_symlink() or not is_native(p) or "engines" in p.relative_to(root).parts:
+            continue
+        rel, name = p.relative_to(root), base_name(p)
+        pats = BY_NAME.get(name)
+        if pats is None:
+            pkg = next((x for x in rel.parts[:-1] if x in BY_PACKAGE), None)
+            if pkg:
+                pats = [f"licenses/python/{d}-*/*" for d in BY_PACKAGE[pkg]]
+            elif is_python_module(p) and ("lib-dynload" in rel.parts or name in PY_TOP or name.startswith("win32")):
+                pats = ["licenses/python/pywin32-*/*"] if name.startswith("win32") else [PY + "LICENSE.txt"]
+        if pats is None:
+            bad.append(f"no license text is assigned to {rel}")
+        elif not any(has(x) for x in pats):
+            bad.append(f"license text missing for {rel}: {' or '.join(pats)}")
+    return bad
+
+
 def main(argv):
-    need_licenses, paths = "--licenses" in argv, "--no-local-paths" in argv
-    argv = [x for x in argv if x not in ("--licenses", "--no-local-paths")]
+    need_licenses, paths, notices = "--licenses" in argv, "--no-local-paths" in argv, "--notices" in argv
+    argv = [x for x in argv if x not in ("--licenses", "--no-local-paths", "--notices")]
     if not argv:
         print(__doc__)
         return 2
@@ -143,6 +216,8 @@ def main(argv):
             code = 1
             continue
         bad = check(root, paths)
+        if notices:
+            bad += check_notices(root)
         if need_licenses:
             have = {f.name.lower() for f in (root / "licenses").glob("*")}
             bad += [f"license text is missing: licenses/{n}" for n in REQUIRED_COLMAP if n.lower() not in have]
