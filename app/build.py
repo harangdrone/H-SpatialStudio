@@ -185,8 +185,8 @@ def python_licenses(out: Path):
         shutil.copy(py[0], out / f"Python-{sys.version.split()[0]}" / "LICENSE.txt")
     mpl = []                                               # MPL-2.0: 고치지 않고 쓰는 패키지의 버전과 그 버전 소스 주소
     for d in metadata.distributions():
-        lic = " ".join([d.metadata.get("License-Expression") or "", d.metadata.get("License") or ""] + (d.metadata.get_all("Classifier") or []))
-        if re.search(r"MPL|Mozilla Public", lic) and (d.metadata["Name"] or "").lower() not in BUILD_ONLY:
+        lic = " ".join([d.metadata.get("License-Expression") or "", (d.metadata.get("License") or "")[:60]] + (d.metadata.get_all("Classifier") or []))
+        if re.search(r"\bMPL\b|Mozilla Public", lic) and (d.metadata["Name"] or "").lower() not in BUILD_ONLY:
             mpl.append(f"{d.metadata['Name']} {d.version}: https://pypi.org/project/{d.metadata['Name']}/{d.version}/#files")
     (out / "MPL-2.0-SOURCES.txt").write_text("Packages under the Mozilla Public License 2.0, used unmodified. The source of the version in this program:\n"
                                              + "".join(f"  {x}\n" for x in sorted(mpl)), encoding="utf-8")
