@@ -725,6 +725,7 @@ class Job:
             raise RuntimeError(tr("Brush 를 찾지 못했습니다 (engines/brush)", "Brush not found (engines/brush)"))
         env = colmap_env(colmap)
         self._gpu = False                               # COLMAP 은 CPU 로(우리 빌드에는 그래픽카드용 특징점 코드가 없음)
+        self.log(f"   COLMAP: {Path(colmap).name}")
         P = self.preset
         img = self.work / "images"
         db = self.work / "database.db"

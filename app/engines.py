@@ -30,10 +30,24 @@ def _first(paths):
     return None
 
 
+def cpu_has_avx2() -> bool:
+    """윈도에서 이 CPU 와 운영체제가 AVX2 를 쓸 수 있는지. 다른 운영체제에서는 묻지 않으므로 False."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        return bool(ctypes.windll.kernel32.IsProcessorFeaturePresent(40))      # PF_AVX2_INSTRUCTIONS_AVAILABLE
+    except Exception:
+        return False
+
+
 def find_colmap() -> str | None:
-    """engines/colmap 은 우리 빌드(H-Spatial-Builds — BUILD-INFO.txt 가 든 것)만 씀. 예전에 받은 다른 배포판 폴더는 없는 것으로 보고 다시 받음."""
+    """engines/colmap 은 우리 빌드(H-Spatial-Builds — BUILD-INFO.txt 가 든 것)만 씀. 예전에 받은 다른 배포판 폴더는 없는 것으로 보고 다시 받음.
+    윈도 묶음에는 프로그램이 둘: AVX2 가 있는 CPU 면 사진 맞추기가 빠른 colmap-avx2, 없으면 colmap(결과는 같음)."""
     e = app_dir() / "engines" / "colmap"
     ours = [e / "bin" / f"colmap{EXE}"] if (e / "BUILD-INFO.txt").is_file() else []
+    if ours and cpu_has_avx2():
+        ours.insert(0, e / "bin" / f"colmap-avx2{EXE}")
     other = [] if engine_assets()["colmap"] else [shutil.which("colmap")]     # 우리 빌드가 없는 운영체제에서만 깔려 있는 COLMAP 을 씀
     return _first([os.environ.get("HD_COLMAP"), *ours, *other])
 
