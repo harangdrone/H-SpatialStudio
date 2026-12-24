@@ -1,2 +1,8 @@
 *.header.txt: the comments with a notice in the named source files of the Pillow 13.0.0 source distribution
     (https://pypi.org/project/pillow/13.0.0/, pillow-13.0.0.tar.gz, sha256 cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510), unchanged
+
+avif/: the AV1 codecs inside the AVIF module (_avif) of the Pillow 13.0.0 wheels, libaom 3.14.1 and dav1d 1.5.3
+avif/libaom-LICENSE.txt, avif/libaom-PATENTS.txt: https://aomedia.googlesource.com/aom LICENSE and PATENTS at v3.14.1 (commit 03087864cf4bea6abb0d28f95cf7843511413d8f)
+avif/libaom-fastfeat-fast.h.header.txt, avif/libaom-vector-vector.h.header.txt, avif/libaom-x86inc-x86inc.asm.header.txt: the comments at
+    the top of third_party/fastfeat/fast.h, third_party/vector/vector.h and third_party/x86inc/x86inc.asm of the same commit
+avif/dav1d-COPYING.txt: https://code.videolan.org/videolan/dav1d COPYING at 1.5.3 (commit 0664c109d1b85503bc32bf89920f951cacf5702e)

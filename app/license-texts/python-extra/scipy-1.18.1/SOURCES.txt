@@ -12,3 +12,7 @@ therefore holds the license file of the original distribution and the conditions
      file sha256 919e78c1c48cc7d179efe63075590cfb5942e6ae1da2bf373dd754fe795139b5)
   L-BFGS-B/README-excerpt.txt: the section "License of L-BFGS-B (Fortran code)" of scipy/optimize/lbfgsb_src/README,
     https://github.com/scipy/scipy at v1.14.1 (commit 92d2a8592782ee19a1161d0bf3fc2241ba78bb63)
+
+windows-runtime/: the MinGW-w64 runtime and winpthreads inside the Windows files of this package (the OpenBLAS library and the modules
+    built with GCC). The texts of the mingw-w64 project (https://github.com/mingw-w64/mingw-w64):
+    COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt and mingw-w64-libraries/winpthreads/COPYING

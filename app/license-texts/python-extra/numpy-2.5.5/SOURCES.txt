@@ -2,3 +2,7 @@ datetime.c.neri-schneider.txt: https://github.com/numpy/numpy numpy/_core/src/mu
 eaf-LICENSES-MIT.txt: https://github.com/cassioneri/eaf LICENSES/MIT.txt at commit 84a9a9f6f55924f036fd2e4e051f607bbc004cf1
 *.header.txt (in the folder numpy/): the comments with a notice in the named source files of the numpy 2.5.5 source distribution
     (https://pypi.org/project/numpy/2.5.5/, numpy-2.5.5.tar.gz, sha256 5cddc243c75114ba845f01b1f87aca1572dbf7b6c2d88636ed3e1d2bccd7f1bf), unchanged
+
+windows-runtime/: the MinGW-w64 runtime and winpthreads inside the Windows files of this package (the OpenBLAS library and the modules
+    built with GCC). The texts of the mingw-w64 project (https://github.com/mingw-w64/mingw-w64):
+    COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt and mingw-w64-libraries/winpthreads/COPYING
