@@ -76,6 +76,32 @@ class Heic(unittest.TestCase):
             with Image.open(p) as im:
                 self.assertEqual(im.getexif()[0x0112], want)
 
+    def test_decoder_that_turns_the_picture_gives_the_same_pixels(self):
+        import osmedia
+        from unittest import mock
+        real = osmedia.image
+        b = QUAD.read_bytes(); i = b.index(b"irot") + 4
+        for turn in (0, 1, 2, 3):
+            p = self.put("w.heic", b[:i] + bytes([turn]) + b[i + 1:])
+            with Image.open(p) as im:
+                want, orient = np.asarray(im).copy(), im.getexif()[0x0112]
+            turned = lambda path, k=turn: np.ascontiguousarray(np.rot90(real(path), k))   # what a decoder that applies irot returns
+            with mock.patch.object(osmedia, "image", turned), mock.patch.object(osmedia, "turns_photos", lambda: True):
+                with Image.open(p) as im:
+                    got = np.asarray(im)
+                    self.assertEqual(im.getexif()[0x0112], orient)
+            self.assertEqual(got.shape, want.shape, turn)
+            self.assertTrue(np.array_equal(got, want), turn)
+
+    def test_wrong_size_from_the_decoder_says_so(self):
+        import osmedia
+        from unittest import mock
+        with mock.patch.object(osmedia, "image", lambda path: np.zeros((10, 20, 3), np.uint8)):
+            with Image.open(QUAD) as im:
+                with self.assertRaises(heic.HeicError) as e:
+                    im.load()
+        self.assertIn("20×10", str(e.exception))
+
     def test_primary_item_decides(self):
         with open(QUAD, "rb") as f:
             h = heic.Heif(f)

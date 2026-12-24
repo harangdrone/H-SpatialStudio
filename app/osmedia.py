@@ -45,6 +45,11 @@ def no_heic() -> str:
     return tr("이 PC에서는 HEIC 사진을 열 수 없습니다 — JPG 로 바꿔서 넣어 주세요", "This PC cannot open HEIC photos — convert them to JPG")
 
 
+def turns_photos() -> bool:
+    """운영체제 해독기가 HEIC 의 회전 · 뒤집기 표시를 적용한 화소를 주는가(윈도). 맥은 저장된 방향 그대로 줌."""
+    return sys.platform.startswith("win")
+
+
 def find() -> str | None:
     import engines
     return engines.find_media()

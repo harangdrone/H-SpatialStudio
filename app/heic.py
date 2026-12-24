@@ -329,6 +329,7 @@ class _Photo:
             raise _broken()
         props = h.props_of(i)
         self.orientation = _orientation(props + extra)
+        self.turns = [(t, b[0]) for t, b in props + extra if t in (b"irot", b"imir") and b]
         self.icc, self.nclx = None, None
         for t, b in props + h.props_of(self.tiles[0]):
             if t == b"colr" and b[:4] in (b"prof", b"rICC") and not self.icc:
@@ -377,10 +378,17 @@ class _Photo:
         except osmedia.OSMediaError as e:
             raise HeicError(osmedia.no_heic()) from e
         x0, y0, x1, y1 = self.box
-        if rgb.shape[:2] == (self.hh, self.w) and self.box != (0, 0, self.w, self.hh):
+        want, got = (y1 - y0, x1 - x0), rgb.shape[:2]
+        if got == (self.hh, self.w) and self.box != (0, 0, self.w, self.hh):
             rgb = np.ascontiguousarray(rgb[y0:y1, x0:x1])          # 잘라 내기(clap)를 해독기가 안 한 경우
-        if rgb.shape[:2] != (y1 - y0, x1 - x0):
-            raise _broken()
+        elif self.turns and (got == want[::-1] != want or (got == want and osmedia.turns_photos())):
+            # 해독기가 irot · imir 을 이미 적용해 준 경우(윈도) → 거꾸로 풀어 저장된 방향으로. 방향은 EXIF 값으로 따로 적으므로 두 번 돌지 않게
+            for t, v in reversed(self.turns):
+                rgb = np.rot90(rgb, -(v & 3)) if t == b"irot" else (np.fliplr(rgb) if v & 1 else np.flipud(rgb))
+            rgb = np.ascontiguousarray(rgb)
+        if rgb.shape[:2] != want:
+            raise HeicError(_tr(f"이 컴퓨터의 HEIC 해독기가 준 사진 크기({got[1]}×{got[0]})가 파일에 적힌 크기({want[1]}×{want[0]})와 다릅니다",
+                                f"the HEIC decoder of this computer returned {got[1]}×{got[0]} pixels, the file says {want[1]}×{want[0]}"))
         return _color_to_srgb(rgb, self.icc, self.nclx[0] if self.nclx else 0)
 
 
