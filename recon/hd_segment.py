@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -273,7 +274,10 @@ class Labeller:
         """provider: auto(설치된 onnxruntime 판에 있는 GPU 실행기 → CPU) | cpu | dml | cuda.
         pip 의 onnxruntime(CPU 판)에는 GPU 실행기가 없음 — CUDA 는 onnxruntime-gpu 판(윈도 배포판)이 필요하고, CUDA 12 · cuDNN 9 는
         사용자 PC 에 깔린 것을 씀(NVIDIA DLL 은 넣지 않음). CUDA 를 못 쓰면 CPU 로 끝까지(멈추지 않음) — cpu_hint 로 안내."""
+        os.environ["ORT_DISABLE_TELEMETRY"] = "1"          # 사용 기록을 남기거나 보내지 않음(불러오기 전에)
         import onnxruntime as ort
+        if hasattr(ort, "disable_telemetry_events"):
+            ort.disable_telemetry_events()
         so = ort.SessionOptions()
         self.cuda_missing = []
         if threads:

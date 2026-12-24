@@ -1,13 +1,14 @@
-numpy>=1.26
-pillow>=11.0
+numpy==2.5.5
+pillow==13.0.0
 # PyAV: 하랑드론 빌드(https://github.com/harangdrone/H-Spatial-Builds — FFmpeg 를 공식 소스에서 LGPL 로, 인코더 · H.265 해독기 없이). PyPI 의 av 는 쓰지 않음
 av @ https://github.com/harangdrone/H-Spatial-Builds/releases/download/r1/av-19.0.2-cp312-abi3-macosx_12_0_arm64.whl ; sys_platform == "darwin"
 av @ https://github.com/harangdrone/H-Spatial-Builds/releases/download/r1/av-19.0.2-cp312-abi3-win_amd64.whl ; sys_platform == "win32"
-pywebview>=5.3
-certifi>=2024.2.2   # 맥 패키지 앱에는 시스템 인증서 폴더가 없어 HTTPS 내려받기에 씀(recon/hd_net.py)
-scipy>=1.11
-scikit-image>=0.22
-fast-simplification>=0.1.7
-onnxruntime>=1.20; sys_platform != "win32"
+pywebview==6.2.1
+certifi==2026.11.20   # 맥 패키지 앱에는 시스템 인증서 폴더가 없어 HTTPS 내려받기에 씀(recon/hd_net.py)
+scipy==1.18.1
+scikit-image==0.26.0
+fast-simplification==0.2.0
+# 판을 올릴 때는 빌드 검사(scripts/check_bundle.py)가 통과하는지 먼저 확인
+onnxruntime==1.28.0; sys_platform != "win32"
 # 윈도: CUDA 12 판(MIT). NVIDIA CUDA 12.8+ · cuDNN 9 는 사용자 PC 에 깔린 것을 씀(넣지 않음) — 없으면 CPU 로
 onnxruntime-gpu==1.26.0; sys_platform == "win32"

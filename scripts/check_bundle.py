@@ -92,6 +92,10 @@ def is_python_module(p: Path) -> bool:
     return bool(re.search(r"\.(cpython-\d+[\w-]*|abi3|cp3\d+-[\w]+)\.(so|pyd)$", p.name.lower())) or p.suffix.lower() == ".pyd"
 
 
+# a library that can send usage data to its maker must not be in the package
+REPORTING_RE = re.compile(rb"events\.data\.microsoft\.com|OneCollector", re.I)
+
+
 def local_path_re():
     import getpass
     pats = [rb"/Users/", rb"/home/[a-z]", rb"/opt/homebrew", rb"/usr/local/Cellar", rb"C:[\\/]Users[\\/]"]
@@ -123,6 +127,9 @@ def check(root: Path, paths: bool = False) -> list:
         m = FORBIDDEN_RE.search(data)
         if m:
             bad.append(f"marker {m.group(0).decode('latin1')!r} in {rel}")
+        m = REPORTING_RE.search(data)
+        if m:
+            bad.append(f"address of a usage reporting service ({m.group(0).decode('latin1')}) in {rel}")
     for eng in root.rglob("engines/*"):
         if eng.is_dir() and not any(f.is_file() and re.search(r"licen[sc]e|copying|notice", f.name, re.I) for f in eng.rglob("*")):
             bad.append(f"no license texts in {eng.relative_to(root)}")

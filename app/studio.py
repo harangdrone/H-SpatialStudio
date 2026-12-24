@@ -12,6 +12,8 @@ import argparse
 import json
 import mimetypes
 import os
+
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"   # onnxruntime 이 사용 기록을 남기거나 보내지 않게(hd_segment.py 에서도) — 하위 프로세스에도 이어짐
 import subprocess
 import sys
 import threading
