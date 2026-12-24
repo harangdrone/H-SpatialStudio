@@ -27,6 +27,7 @@ import engines
 import extensions
 import netcfg
 import share
+import winguard
 
 
 SETTINGS = Path.home() / "HSpatialStudio" / "settings.json"
@@ -353,6 +354,10 @@ class H(BaseHTTPRequestHandler):
             if not self._local_only():
                 return self._json({"error": "forbidden"}, 403)
             return self._json(gpu.describe())
+        if u.path == "/api/window-guard":              # 창 주소 검사 상태(시험용): 막은 주소 · SmartScreen 설정
+            if not self._local_only():
+                return self._json({"error": "forbidden"}, 403)
+            return self._json({k: winguard.STATE[k] for k in ("base", "blocked", "reputation")} | {"attached": bool(winguard.STATE["guard"])})
         if u.path.startswith("/api/ext/"):
             if not self._local_only():
                 return self._json({"error": "forbidden"}, 403)
@@ -581,6 +586,10 @@ def open_window(url: str) -> bool:
     win = webview.create_window(f"H-Spatial Studio {VERSION}", url, js_api=Api(), width=1440, height=900, min_size=(980, 640),
                                 background_color="#050608", text_select=True)
     STATE["window"] = win
+    try:                                                   # 창은 이 화면의 주소만 열 수 있음(바깥 주소 이동 · 새 창 · 리디렉션 · 프레임을 막음)
+        winguard.install(webview, url)
+    except Exception as e:  # noqa: BLE001
+        print("창 주소 검사를 붙이지 못했습니다:", e)
 
     def on_closing():
         j = STATE["job"]
@@ -601,6 +610,9 @@ def open_window(url: str) -> bool:
             print("끌어다 놓기 전달 실패:", ex)
 
     def on_loaded():
+        err = winguard.attach(win)                         # 윈도: 검사를 붙인 뒤에만 이 창의 SmartScreen 을 끔
+        if err:
+            print("창 주소 검사를 붙이지 못했습니다(SmartScreen 은 그대로):", err)
         try:
             from webview.dom import DOMEventHandler
             win.dom.document.events.drop += DOMEventHandler(on_drop, prevent_default=True)

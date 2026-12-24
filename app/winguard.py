@@ -1,0 +1,113 @@
+"""프로그램 창이 자기 화면(127.0.0.1 의 그 포트)만 열게 함 — 주소 이동 · 새 창 · 리디렉션 · 프레임 이동을 모두 검사해 다른 주소면 취소.
+
+바깥 링크는 창 안에서 열지 않음. 설정된 웹 주소(netcfg.web_allowed — http · https 만)로 가는 것만 기본 브라우저로 넘기고, file: 등
+그 밖의 것은 어디로도 넘기지 않음. pywebview 는 고치지 않고, 창이 뜬 뒤 그 창의 WebView2 · WKWebView 에 검사를 붙임.
+윈도에서는 검사를 붙인 뒤에만 이 창의 SmartScreen(평판 확인)을 끔 — 이 창은 이 컴퓨터 안의 우리 화면만 띄우므로. 붙이지 못하면 끄지 않음.
+"""
+from __future__ import annotations
+
+import sys
+import webbrowser
+from urllib.parse import urlparse
+
+import netcfg
+
+STATE = {"base": "", "blocked": [], "guard": None, "reputation": None, "webview": None}
+
+
+def own(url: str, base: str | None = None) -> bool:
+    """이 프로그램이 띄운 화면의 주소인가 (http://127.0.0.1:<포트>/…, 또는 빈 문서)."""
+    base = base or STATE["base"]
+    try:
+        u = urlparse(str(url))
+        port = u.port
+    except (TypeError, ValueError):
+        return False
+    if u.scheme == "about":
+        return str(url).split("#")[0] in ("about:blank", "about:srcdoc")
+    return u.scheme == "http" and u.hostname == "127.0.0.1" and bool(port) and f"http://127.0.0.1:{port}" == base
+
+
+def outside(url: str, by_user: bool):
+    """막은 주소. 사용자가 누른 링크이고 설정된 웹 주소면 기본 브라우저로, 아니면 버림."""
+    url = str(url)
+    STATE["blocked"] = (STATE["blocked"] + [url[:200]])[-20:]
+    if by_user and netcfg.web_allowed(url):
+        webbrowser.open(url)
+
+
+def _guard_windows(win):
+    from System import Action  # pythonnet (pywebview 가 윈도에서 쓰는 것)
+    form = win.native
+    control = form.browser.webview                         # pywebview: BrowserForm.browser(EdgeChrome).webview = WebView2 컨트롤
+
+    def setup():
+        core = control.CoreWebView2
+
+        def on_nav(sender, args):                          # 주 화면 · 프레임의 모든 이동(리디렉션 포함)
+            uri = str(args.Uri)
+            if not own(uri):
+                args.Cancel = True
+                outside(uri, bool(getattr(args, "IsUserInitiated", False)))
+
+        def on_new_window(sender, args):                   # window.open · target=_blank
+            args.Handled = True
+            uri = str(args.Uri)
+            if not own(uri):
+                outside(uri, bool(getattr(args, "IsUserInitiated", False)))
+
+        core.NavigationStarting += on_nav
+        core.FrameNavigationStarting += on_nav
+        core.NewWindowRequested += on_new_window
+        STATE["guard"] = (on_nav, on_new_window)           # 처리기가 사라지지 않게 잡아 둠
+        try:                                               # 검사를 붙인 뒤에만 끔
+            core.Settings.IsReputationCheckingRequired = False
+            STATE["reputation"] = "off"
+        except Exception as e:  # noqa: BLE001  — 옛 WebView2 에는 이 설정이 없음: 켜진 채로 둠
+            STATE["reputation"] = f"unchanged ({type(e).__name__})"
+
+    form.Invoke(Action(setup))
+
+
+def _guard_macos():
+    import objc
+    import WebKit
+    from webview.platforms import cocoa
+    cls = cocoa.BrowserView.BrowserDelegate
+    original = cls.webView_decidePolicyForNavigationAction_decisionHandler_
+    cancel = getattr(WebKit, "WKNavigationActionPolicyCancel", 0)
+    link = getattr(WebKit, "WKNavigationTypeLinkActivated", 0)
+
+    def decide(self, webview, action, handler):
+        url = action.request().URL()
+        text = str(url.absoluteString()) if url is not None else ""
+        if own(text):
+            original(self, webview, action, handler)
+            return
+        handler(cancel)
+        outside(text, action.navigationType() == link)
+
+    objc.classAddMethods(cls, [objc.selector(decide, selector=original.selector, signature=original.signature)])
+    STATE["guard"] = (decide, original)
+
+
+def install(webview_module, base: str):
+    """webview.start() 전에 부름. 새 창 요청을 pywebview 가 브라우저로 그대로 넘기지 않게 하고(창 안 이동으로 바꿔 아래 검사에 걸리게),
+    맥은 여기서, 윈도는 창이 뜬 뒤(attach) 검사를 붙임. 붙이지 못하면 예외를 그대로 올림."""
+    STATE["base"] = base.rstrip("/")
+    STATE["webview"] = webview_module
+    webview_module.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
+    if sys.platform == "darwin":
+        _guard_macos()
+
+
+def attach(win):
+    """창이 처음 화면을 다 불러온 뒤 한 번 부름(윈도). 실패하면 까닭을 돌려줌 — SmartScreen 은 그대로 켜져 있음."""
+    if sys.platform != "win32" or STATE["guard"]:
+        return None
+    try:
+        _guard_windows(win)
+    except Exception as e:  # noqa: BLE001
+        STATE["webview"].settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True   # 검사가 없으면 새 창 링크를 창 안에서 열지 않게 되돌림
+        return f"{type(e).__name__}: {e}"
+    return None
