@@ -166,7 +166,7 @@ def windows_notices(app: Path, out: Path):
 
 
 # 빌드에만 쓰고 설치 파일에 들어가지 않는 것. PyInstaller 는 부트로더 · 실행 시 훅이 들어가므로 글을 넣음
-NEEDS_EXTRA = {"scipy", "numpy", "pywebview", "fast-simplification"}      # 안에 다른 프로젝트 코드가 들어 있고 그 글이 휠에 없는 패키지
+NEEDS_EXTRA = {"scipy", "numpy", "pywebview", "fast-simplification", "pillow", "packaging"}      # 안에 다른 프로젝트 코드가 들어 있고 그 글이 휠에 없는 패키지
 BUILD_ONLY = {"altgraph", "macholib", "pefile", "pywin32-ctypes", "pip", "wheel", "pyinstaller-hooks-contrib", "setuptools"}   # 앱에 파일이 없는 것
 # 휠에 라이선스 글이 없는 패키지 가운데, 같은 프로젝트의 다른 패키지 글을 쓰는 것 — (이름, 버전) → 글이 든 패키지 이름.
 # 버전이 바뀌면 빌드가 멈춤: 새 버전의 휠 · 저장소를 다시 확인하고 고칠 것.

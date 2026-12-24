@@ -7,3 +7,4 @@ bzip2-LICENSE.txt: https://sourceware.org/git/bzip2.git LICENSE at bzip2-1.0.8
 mpdecimal-LICENSE.txt: the libmpdec section of Doc/license.rst of Python 3.12 (https://docs.python.org/3.12/license.html#libmpdec)
 xz-COPYING.txt: https://github.com/tukaani-project/xz COPYING at v5.2.3 (commit 3d566cd519017eee1a400e7961ff14058dfaf33c) — the version inside Python 3.12.1 for macOS
 python-3.12.1-license.rst: https://github.com/python/cpython Doc/license.rst at v3.12.1 (commit 2305ca51448552542b2414186252123a8dc87db7)
+cpython-3.12.1-file-notices.txt: comments with a notice in source files of Python 3.12.1 (the source archive is named in the file), and the license text of tomli

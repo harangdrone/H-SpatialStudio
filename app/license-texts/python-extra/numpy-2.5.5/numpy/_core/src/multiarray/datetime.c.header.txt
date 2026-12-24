@@ -1,0 +1,10 @@
+The comments with a notice in numpy/_core/src/multiarray/datetime.c:
+
+/*
+ * This file implements core functionality for NumPy datetime.
+ *
+ * Written by Mark Wiebe (mwwiebe@gmail.com)
+ * Copyright (c) 2011 by Enthought, Inc.
+ *
+ * See LICENSE.txt for the license.
+ */

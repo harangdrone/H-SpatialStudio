@@ -1,0 +1,2 @@
+*.header.txt: the comments with a notice in the named source files of the Pillow 13.0.0 source distribution
+    (https://pypi.org/project/pillow/13.0.0/, pillow-13.0.0.tar.gz, sha256 cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510), unchanged

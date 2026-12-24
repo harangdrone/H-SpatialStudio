@@ -1,0 +1,2 @@
+*.header.txt: the comments with a notice in the named source file of the packaging 26.4 source distribution
+    (https://pypi.org/project/packaging/26.4/, packaging-26.4.tar.gz, sha256 c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a), unchanged

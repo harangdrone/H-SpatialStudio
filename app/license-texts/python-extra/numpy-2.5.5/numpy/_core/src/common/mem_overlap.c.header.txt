@@ -1,0 +1,185 @@
+The comments with a notice in numpy/_core/src/common/mem_overlap.c:
+
+/*
+  Solving memory overlap integer programs and bounded Diophantine equations with
+  positive coefficients.
+
+  Asking whether two strided arrays `a` and `b` overlap is equivalent to
+  asking whether there is a solution to the following problem::
+
+      sum(stride_a[i] * x_a[i] for i in range(ndim_a))
+      -
+      sum(stride_b[i] * x_b[i] for i in range(ndim_b))
+      ==
+      base_b - base_a
+
+      0 <= x_a[i] < shape_a[i]
+      0 <= x_b[i] < shape_b[i]
+
+  for some integer x_a, x_b.  Itemsize needs to be considered as an additional
+  dimension with stride 1 and size itemsize.
+
+  Negative strides can be changed to positive (and vice versa) by changing
+  variables x[i] -> shape[i] - 1 - x[i], and zero strides can be dropped, so
+  that the problem can be recast into a bounded Diophantine equation with
+  positive coefficients::
+
+     sum(a[i] * x[i] for i in range(n)) == b
+
+     a[i] > 0
+
+     0 <= x[i] <= ub[i]
+
+  This problem is NP-hard --- runtime of algorithms grows exponentially with
+  increasing ndim.
+
+
+  *Algorithm description*
+
+  A straightforward algorithm that excludes infeasible solutions using GCD-based
+  pruning is outlined in Ref. [1]. It is implemented below. A number of other
+  algorithms exist in the literature; however, this one seems to have
+  performance satisfactory for the present purpose.
+
+  The idea is that an equation::
+
+      a_1 x_1 + a_2 x_2 + ... + a_n x_n = b
+      0 <= x_i <= ub_i, i = 1...n
+
+  implies::
+
+      a_2' x_2' + a_3 x_3 + ... + a_n x_n = b
+
+      0 <= x_i <= ub_i, i = 2...n
+
+      0 <= x_1' <= c_1 ub_1 + c_2 ub_2
+
+  with a_2' = gcd(a_1, a_2) and x_2' = c_1 x_1 + c_2 x_2 with c_1 = (a_1/a_1'),
+  and c_2 = (a_2/a_1').  This procedure can be repeated to obtain::
+
+      a_{n-1}' x_{n-1}' + a_n x_n = b
+
+      0 <= x_{n-1}' <= ub_{n-1}'
+
+      0 <= x_n <= ub_n
+
+  Now, one can enumerate all candidate solutions for x_n.  For each, one can use
+  the previous-level equation to enumerate potential solutions for x_{n-1}, with
+  transformed right-hand side b -> b - a_n x_n.  And so forth, until after n-1
+  nested for loops we either arrive at a candidate solution for x_1 (in which
+  case we have found one solution to the problem), or find that the equations do
+  not allow any solutions either for x_1 or one of the intermediate x_i (in
+  which case we have proved there is no solution for the upper-level candidates
+  chosen). If no solution is found for any candidate x_n, we have proved the
+  problem is infeasible --- which for the memory overlap problem means there is
+  no overlap.
+
+
+  *Performance*
+
+  Some common ndarray cases are easy for the algorithm:
+
+  - Two arrays whose memory ranges do not overlap.
+
+    These will be excluded by the bounds on x_n, with max_work=1. We also add
+    this check as a fast path, to avoid computing GCDs needlessly, as this can
+    take some time.
+
+  - Arrays produced by continuous slicing of a continuous parent array (no
+    internal overlap), e.g., a=x[:,0,:], b=x[:,1,:]. The strides taken together,
+    mapped positive, and duplicates then satisfy gcd(stride[0], .., stride[j]) =
+    stride[j] for some ordering.
+
+    In this case, for each x[i] at most one candidate exists, given that the
+    algorithm runs with strides sorted from largest to smallest. The problem can
+    be written as::
+
+       sum a_j x_j ?= b = sum a_j z_j
+
+       a_j = n_{j+1} * n_{j+2} * ... * n_d,  a_d = 1
+       0 <= x_j <= u_j <= 2*n_j - 2
+       0 <= z_j <= n_j - 1
+
+    b is the offset of the last element of the second array from the start of
+    the first.  z_j are uniquely determined because of the gcd property. For
+    each x_j, the bounds at first sight allow x_j=z_j and x_j=z_j+n_j. However,
+    u_j <= n_j - 1 + z_j, so that at most one candidate is left.
+
+  - Two arrays with stride-incommensurate starting points. For example,
+    a=x[:,::2], b=x[:,1::2].
+
+    The base address difference is incommensurate with all strides, so that
+    there are no solution candidates to consider. For itemsize != 1, similar
+    result is obtained for x_{n-1}.
+
+  The above cases cover arrays produced by typical slicing of well-behaved
+  parent arrays. More generally, more difficult cases can result::
+
+      x = np.arange(4*20).reshape(4, 20).astype(np.int8)
+      a = x[:,::7]
+      b = x[:,3::3]
+
+      <=>
+
+      20*x1 + 7*x2 + 3*x3 = 78    (= 3 + 3*20 + 5*3)
+      0 <= x1 <= 6, 0 <= x2 <= 2, 0 <= x3 <= 5
+
+  Non-overlapping in this case relies on x.shape[1] <= lcm(7, 3) = 21.  However,
+  elimination of x1 does not restrict candidate values for x3, so the algorithm
+  ends up considering all values x3=0...5 separately.
+
+  The upper bound for work done is prod(shape_a)*prod(shape_b), which scales
+  faster than work done by binary ufuncs, after broadcasting,
+  prod(shape_a). The bound may be loose, but it is possible to construct hard
+  instances where ufunc is faster (adapted from [2,3])::
+
+      from numpy.lib.stride_tricks import as_strided
+      # Construct non-overlapping x1 and x2
+      x = np.zeros([192163377], dtype=np.int8)
+      x1 = as_strided(x, strides=(36674, 61119, 85569), shape=(1049, 1049, 1049))
+      x2 = as_strided(x[64023025:], strides=(12223, 12224, 1), shape=(1049, 1049, 1))
+
+  To avoid such worst cases, the amount of work done needs to be capped. If the
+  overlap problem is related to ufuncs, one suitable cap choice is to scale
+  max_work with the number of elements of the array. (Ref. [3] describes a more
+  efficient algorithm for solving problems similar to the above --- however,
+  also it must scale exponentially.)
+
+
+  *Integer overflows*
+
+  The algorithm is written in fixed-width integers, and can terminate with
+  failure if integer overflow is detected (the implementation catches all
+  cases). Potential failure modes:
+
+  - Array extent sum(stride*(shape-1)) is too large (for int64).
+
+  - Minimal solutions to a_i x_i + a_j x_j == b are too large,
+    in some of the intermediate equations.
+
+    We do this part of the computation in 128-bit integers.
+
+  In general, overflows are expected only if array size is close to
+  NPY_INT64_MAX, requiring ~exabyte size arrays, which is usually not possible.
+
+  References
+  ----------
+  .. [1] P. Ramachandran, ''Use of Extended Euclidean Algorithm in Solving
+         a System of Linear Diophantine Equations with Bounded Variables''.
+         Algorithmic Number Theory, Lecture Notes in Computer Science **4076**,
+         182-192 (2006). doi:10.1007/11792086_14
+
+  .. [2] Cornuejols, Urbaniak, Weismantel, and Wolsey,
+         ''Decomposition of integer programs and of generating sets.'',
+         Lecture Notes in Computer Science 1284, 92-103 (1997).
+
+  .. [3] K. Aardal, A.K. Lenstra,
+         ''Hard equality constrained integer knapsacks'',
+         Lecture Notes in Computer Science 2337, 350-366 (2002).
+*/  
+
+/*
+  Copyright (c) 2015 Pauli Virtanen
+  All rights reserved.
+  Licensed under 3-clause BSD license, see LICENSE.txt.
+*/
