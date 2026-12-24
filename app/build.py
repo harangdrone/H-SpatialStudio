@@ -168,6 +168,9 @@ def windows_notices(app: Path, out: Path):
     if cores:
         if WEBVIEW2_VERSION.encode("utf-16-le") not in cores[0].read_bytes():
             raise SystemExit(f"WebView2 DLL 이 {WEBVIEW2_VERSION} 이 아닙니다 — 그 버전 NuGet 패키지의 LICENSE.txt · NOTICE.txt 를 app/license-texts/windows/ 에 다시 받고 WEBVIEW2_VERSION 을 고치세요")
+        for f in app.rglob("WebView2Loader.dll"):          # 세 CPU 용 로더도 같은 버전이어야 같은 글로 덮임
+            if WEBVIEW2_VERSION.encode("utf-16-le") not in f.read_bytes():
+                raise SystemExit(f"{f.relative_to(app)} 이 {WEBVIEW2_VERSION} 이 아닙니다 — WebView2 글과 WEBVIEW2_VERSION 을 그 버전으로 맞추세요")
         (out / "microsoft-webview2.txt").write_text(
             f"Microsoft WebView2 SDK {WEBVIEW2_VERSION} (WebView2Loader.dll, Microsoft.Web.WebView2.*.dll)\n\n"
             + (src / "microsoft-webview2-LICENSE.txt").read_text(encoding="utf-8") + "\n\n"
