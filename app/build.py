@@ -352,6 +352,13 @@ def inno_setup(app: Path, dist: Path, ver: str, build: Path):
 
 def dmg(app: Path, dist: Path, ver: str):
     import plistlib                                  # PyInstaller 는 Info.plist 버전을 0.0.0 으로 둠 → 앱 버전으로(Finder '정보 가져오기')
+    # 고지 글 폴더는 Contents/Resources 에 두고 Contents/MacOS 에는 링크만 — 실행 파일 자리에 '이름-1.2.3' 같은 폴더가 있으면 codesign 이 앱으로 잘못 읽어 멈춤
+    lic, res = app / "Contents" / "MacOS" / "licenses", app / "Contents" / "Resources" / "licenses"
+    if lic.is_dir() and not lic.is_symlink():
+        if res.exists():
+            raise SystemExit(f"이미 있음: {res}")
+        shutil.move(str(lic), str(res))
+        os.symlink("../Resources/licenses", lic)
     pl = app / "Contents" / "Info.plist"
     info = plistlib.loads(pl.read_bytes())
     info["CFBundleShortVersionString"] = info["CFBundleVersion"] = ver
