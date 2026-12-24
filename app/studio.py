@@ -357,7 +357,13 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/window-guard":              # 창 주소 검사 상태(시험용): 막은 주소 · SmartScreen 설정
             if not self._local_only():
                 return self._json({"error": "forbidden"}, 403)
-            return self._json({k: winguard.STATE[k] for k in ("base", "blocked", "reputation")} | {"attached": bool(winguard.STATE["guard"])})
+            return self._json({k: winguard.STATE[k] for k in ("base", "blocked", "reputation", "test")} | {"attached": bool(winguard.STATE["guard"])})
+        if u.path == "/api/guard-redirect" and os.environ.get("HD_GUARD_TEST") == "1":   # 시험용: 바깥 주소로 가는 리디렉션
+            self.send_response(302)
+            self.send_header("Location", "https://example.com/redirect")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
         if u.path == "/api/selfcheck":                 # 묶음 확인(시험용): 분류에 쓰는 onnxruntime 이 불리는지 · 쓸 수 있는 실행기
             if not self._local_only():
                 return self._json({"error": "forbidden"}, 403)
@@ -628,6 +634,9 @@ def open_window(url: str) -> bool:
             win.dom.document.events.drop += DOMEventHandler(on_drop, prevent_default=True)
         except Exception as ex:  # noqa: BLE001
             print("끌어다 놓기를 켤 수 없습니다:", ex)
+        if os.environ.get("HD_GUARD_TEST") == "1" and not STATE.get("guard_test"):   # 시험용: 창 주소 검사를 실제로 시도해 봄
+            STATE["guard_test"] = True
+            threading.Thread(target=winguard.selftest, args=(win,), daemon=True).start()
     win.events.loaded += on_loaded
     try:
         webview.start(private_mode=False, storage_path=str(Path.home() / "HSpatialStudio" / "webview"))

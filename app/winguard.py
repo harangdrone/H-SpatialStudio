@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 import netcfg
 
-STATE = {"base": "", "blocked": [], "guard": None, "reputation": None, "webview": None}
+STATE = {"base": "", "blocked": [], "guard": None, "reputation": None, "webview": None, "test": None}
 
 
 def own(url: str, base: str | None = None) -> bool:
@@ -134,3 +134,42 @@ def attach(win):
         STATE["webview"].settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True   # 검사가 없으면 새 창 링크를 창 안에서 열지 않게 되돌림
         return f"{type(e).__name__}: {e}"
     return None
+
+
+def selftest(win):
+    """시험용(환경 변수 HD_GUARD_TEST=1 일 때만 부름): 이 창에서 바깥으로 가는 여러 길을 실제로 시도해, 창 주소가 그대로이고 막은 목록에
+    쌓이는지 봄. 결과는 STATE["test"] — /api/window-guard 로 읽음. example.com 은 시험용으로 예약된 주소이고, 막히면 요청이 나가지 않음."""
+    import time
+    base = STATE["base"]
+    port = int(base.rsplit(":", 1)[1])
+    steps = [
+        ("direct", "location.href='https://example.com/direct'", 1),
+        ("window_open", "window.open('https://example.com/open')", 0),
+        ("link", "var a=document.createElement('a');a.href='https://example.com/link';document.body.appendChild(a);a.click()", 1),
+        ("redirect", "location.href='/api/guard-redirect'", 1),
+        ("other_port", f"location.href='http://127.0.0.1:{port + 1}/'", 1),
+        ("localhost_name", f"location.href='http://localhost:{port}/'", 1),
+        ("frame", "var f=document.createElement('iframe');f.src='https://example.com/frame';document.body.appendChild(f)", 1),
+        ("frame_in_frame", "var g=document.createElement('iframe');g.srcdoc='<iframe src=\\'https://example.com/inner\\'></iframe>';document.body.appendChild(g)", 1),
+        ("file", "location.href='file:///C:/Windows/win.ini'", 0),
+    ]
+    out, ok = {}, True
+    time.sleep(2)
+    for name, js, want in steps:
+        n0 = len(STATE["blocked"])
+        try:
+            win.evaluate_js(js)
+        except Exception as e:  # noqa: BLE001
+            out[name + "_error"] = str(e)[:120]
+        time.sleep(1.5)
+        try:
+            url = str(win.get_current_url())
+        except Exception as e:  # noqa: BLE001
+            url = f"? {e}"
+        stayed = own(url) and not url.startswith("about:")
+        new = len(STATE["blocked"]) - n0
+        good = stayed and new >= want
+        ok = ok and good
+        out[name] = {"ok": good, "stayed": stayed, "blocked": new}
+    out["pass"] = ok and bool(STATE["guard"])
+    STATE["test"] = out
