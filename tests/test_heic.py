@@ -93,6 +93,37 @@ class Heic(unittest.TestCase):
             self.assertEqual(got.shape, want.shape, turn)
             self.assertTrue(np.array_equal(got, want), turn)
 
+    def test_decoder_on_windows_that_does_not_turn_is_told_by_the_size(self):
+        import osmedia
+        from unittest import mock
+        b = QUAD.read_bytes(); i = b.index(b"irot") + 4
+        for turn in (1, 3):                                          # quarter turns of a picture that is not square
+            p = self.put("n.heic", b[:i] + bytes([turn]) + b[i + 1:])
+            with Image.open(p) as im:
+                want = np.asarray(im).copy()
+            with mock.patch.object(osmedia, "turns_photos", lambda: True):
+                with Image.open(p) as im:
+                    self.assertTrue(np.array_equal(np.asarray(im), want), turn)
+
+    def test_turned_picture_with_or_without_the_crop(self):
+        import osmedia
+        from unittest import mock
+        real = osmedia.image(str(QUAD))
+        box = (10, 20, 690, 480)
+        for turn in (0, 1, 2, 3):
+            for cropped in (False, True):                           # the decoder turned it, and did or did not cut it to the clean aperture
+                with open(QUAD, "rb") as f:
+                    ph = heic._Photo(f)
+                ph.box, ph.turns, ph.icc, ph.nclx = box, [(b"irot", turn)], None, None
+                stored = real[20:480, 10:690] if cropped else real
+                with mock.patch.object(osmedia, "image", lambda path, a=np.ascontiguousarray(np.rot90(stored, turn)): a), \
+                        mock.patch.object(osmedia, "turns_photos", lambda: True):
+                    got = ph.decode("x")
+                with mock.patch.object(osmedia, "image", lambda path: real), mock.patch.object(osmedia, "turns_photos", lambda: False):
+                    ph.turns = []
+                    want = ph.decode("x")
+                self.assertTrue(np.array_equal(got, want), (turn, cropped))
+
     def test_wrong_size_from_the_decoder_says_so(self):
         import osmedia
         from unittest import mock

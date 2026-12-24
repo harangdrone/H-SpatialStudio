@@ -378,14 +378,21 @@ class _Photo:
         except osmedia.OSMediaError as e:
             raise HeicError(osmedia.no_heic()) from e
         x0, y0, x1, y1 = self.box
-        want, got = (y1 - y0, x1 - x0), rgb.shape[:2]
-        if got == (self.hh, self.w) and self.box != (0, 0, self.w, self.hh):
+        want, full, got = (y1 - y0, x1 - x0), (self.hh, self.w), rgb.shape[:2]
+        if self.turns:
+            # 해독기가 irot · imir 을 이미 적용해 주었는가(윈도). 크기로 알 수 있으면(90° 홀수 배이고 정사각형이 아님) 크기로만 정하고,
+            # 알 수 없을 때(180° · 뒤집기 · 정사각형)만 운영체제 규칙을 따름
+            odd = sum(v & 1 for t, v in self.turns if t == b"irot") % 2 == 1
+            if odd and want[0] != want[1]:
+                turned = got in (want[::-1], full[::-1]) and got not in (want, full)
+            else:
+                turned = got in (want, full) and osmedia.turns_photos()
+            if turned:                                             # 거꾸로 풀어 저장된 방향으로. 방향은 EXIF 값으로 따로 적으므로 두 번 돌지 않게
+                for t, v in reversed(self.turns):
+                    rgb = np.rot90(rgb, -(v & 3)) if t == b"irot" else (np.fliplr(rgb) if v & 1 else np.flipud(rgb))
+                rgb = np.ascontiguousarray(rgb)
+        if rgb.shape[:2] == full and self.box != (0, 0, self.w, self.hh):
             rgb = np.ascontiguousarray(rgb[y0:y1, x0:x1])          # 잘라 내기(clap)를 해독기가 안 한 경우
-        elif self.turns and (got == want[::-1] != want or (got == want and osmedia.turns_photos())):
-            # 해독기가 irot · imir 을 이미 적용해 준 경우(윈도) → 거꾸로 풀어 저장된 방향으로. 방향은 EXIF 값으로 따로 적으므로 두 번 돌지 않게
-            for t, v in reversed(self.turns):
-                rgb = np.rot90(rgb, -(v & 3)) if t == b"irot" else (np.fliplr(rgb) if v & 1 else np.flipud(rgb))
-            rgb = np.ascontiguousarray(rgb)
         if rgb.shape[:2] != want:
             raise HeicError(_tr(f"이 컴퓨터의 HEIC 해독기가 준 사진 크기({got[1]}×{got[0]})가 파일에 적힌 크기({want[1]}×{want[0]})와 다릅니다",
                                 f"the HEIC decoder of this computer returned {got[1]}×{got[0]} pixels, the file says {want[1]}×{want[0]}"))
