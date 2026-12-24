@@ -54,12 +54,14 @@ class Colmap(unittest.TestCase):
 class FeatureThreads(unittest.TestCase):
     def test_fits_the_memory(self):
         # 12.6-megapixel photos on a PC with 64 GB of which 45 GB are free: far fewer than its 32 threads
-        n = engines.feature_threads(12.6, cores=32, memory=(64.0, 45.0))
+        n = engines.feature_threads(12.6, 4096, cores=32, memory=(64.0, 45.0))
         self.assertTrue(8 <= n <= 11, n)
         self.assertLessEqual(n * 2.6, 45.0 * 0.7)                     # measured 2.6 GB a thread
-        self.assertEqual(engines.feature_threads(12.6, cores=32, memory=(8.0, 2.0)), 1)      # never zero
-        self.assertEqual(engines.feature_threads(1.2, cores=8, memory=(16.0, 10.0)), 8)       # small photos: all cores
-        self.assertEqual(engines.feature_threads(12.6, cores=32, memory=(0.0, 0.0)), 4)       # memory unknown: careful
+        self.assertEqual(engines.feature_threads(12.6, 4096, cores=32, memory=(8.0, 2.0)), 1)      # never zero
+        self.assertEqual(engines.feature_threads(1.2, 1280, cores=8, memory=(16.0, 10.0)), 8)       # small photos: all cores
+        self.assertEqual(engines.feature_threads(12.6, 4096, cores=32, memory=(0.0, 0.0)), 4)       # memory unknown: careful
+        # a 48-megapixel photo is extracted at 3200 px like a 12-megapixel one: a few threads fewer, not one or two
+        self.assertTrue(6 <= engines.feature_threads(48.8, 8064, cores=32, memory=(64.0, 45.0)) <= n)
 
     def test_memory_is_read_on_this_computer(self):
         total, avail = engines.memory_gb()
@@ -79,8 +81,8 @@ class FeatureThreads(unittest.TestCase):
         (Path(d.name) / "a").mkdir()
         Image.new("RGB", (400, 300)).save(Path(d.name) / "a" / "small.jpg")
         Image.new("RGB", (2000, 1500)).save(Path(d.name) / "big.jpg")
-        self.assertAlmostEqual(pipeline.largest_megapixels(Path(d.name)), 3.0)
-        self.assertEqual(pipeline.largest_megapixels(Path(d.name) / "none"), 12.0)
+        self.assertEqual(pipeline.largest_photo(Path(d.name)), (3.0, 2000))
+        self.assertEqual(pipeline.largest_photo(Path(d.name) / "none"), (12.0, 0))
 
 
 @unittest.skipIf(sys.platform == "win32", "uses shell scripts as stand-ins for the programs")
@@ -102,6 +104,17 @@ class RunFallsBack(unittest.TestCase):
             pipeline.Job.run(job, [avx2, "matcher", Path(d.name) / "out.txt"])
         self.assertEqual((Path(d.name) / "out.txt").read_text().strip(), "ran matcher")
         self.assertTrue(any("running colmap" in x for x in lines), lines)
+        # stopped by the user: never read as "ran out of memory", whatever the exit code of the stopped program
+        import engines as eng
+        plain.write_text("#!/bin/sh\nkill -9 $$\n")
+        job._cancel = True
+        with self.assertRaises(pipeline.Cancelled):
+            pipeline.Job.run(job, [plain, "x"])
+        self.assertFalse(issubclass(pipeline.Cancelled, RuntimeError))        # the retry of the feature step catches RuntimeError only
+        job._cancel = False
+        with self.assertRaises(RuntimeError):
+            pipeline.Job.run(job, [plain, "x"])
+        self.assertIn(job.last_code, eng.MEMORY_CODES)                         # the same code without a stop does count
         # the position lines that COLMAP prints for a photo stay out of the log, also when the program fails
         plain.write_text("#!/bin/sh\necho '  GPS:             LAT=12.345678, LON=98.765432, ALT=10.000'\necho 'error: last words'\nexit 3\n")
         del lines[:]

@@ -211,19 +211,19 @@ STEP_EN = {"prep": "Prepare photos & videos", "features": "Find features", "matc
 WEIGHT = {"prep": 4, "features": 7, "match": 15, "mapper": 10, "undistort": 2, "train": 60, "finish": 3, "mesh": 15, "segment": 15}
 
 
-def largest_megapixels(folder: Path, sample: int = 40) -> float:
-    """폴더(하위 포함)에서 파일 크기가 큰 사진 몇 장을 열어 본 가장 큰 화소 수(백만). 못 읽으면 12."""
+def largest_photo(folder: Path, sample: int = 40) -> tuple[float, int]:
+    """폴더(하위 포함)에서 파일 크기가 큰 사진 몇 장을 열어 본 가장 큰 (화소 수(백만), 그 사진의 긴 변 px). 못 읽으면 (12, 0)."""
     from PIL import Image
     files = sorted((f for f in Path(folder).rglob("*") if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png")),
                    key=lambda f: f.stat().st_size, reverse=True)[:sample]
-    best = 0.0
+    best = (0.0, 0)
     for f in files:
         try:
             with Image.open(f) as im:
-                best = max(best, im.size[0] * im.size[1] / 1e6)
+                best = max(best, (im.size[0] * im.size[1] / 1e6, max(im.size)))
         except Exception:  # noqa: BLE001
             pass
-    return best or 12.0
+    return best if best[0] else (12.0, 0)
 
 
 class Cancelled(Exception):
@@ -773,8 +773,8 @@ class Job:
                 seen["n"] += 1
                 self.step_frac = seen["n"] / max(n_img, 1)
         gpu = [] if self._gpu else ["--FeatureExtraction.use_gpu", "0"]
-        mp = largest_megapixels(img)
-        threads = {"n": feature_threads(mp)}
+        mp, side = largest_photo(img)
+        threads = {"n": feature_threads(mp, side)}
         self.log(tr(f"   특징점: 스레드 {threads['n']}개 (가장 큰 사진 {mp:.1f}백만 화소 · 메모리에 맞춤)",
                     f"   Features: {threads['n']} threads (largest photo {mp:.1f} megapixels, fitted to the memory)"))
 

@@ -76,19 +76,25 @@ def memory_gb() -> tuple[float, float]:
         return 0.0, 0.0
 
 
-# 특징점 뽑기(CPU SIFT)가 스레드 하나에 쓰는 메모리 어림: 사진 백만 화소당 GB. 4096x3072(12.6백만 화소)에서
-# 윈도 2.6 GB · 맥 2.1 GB 를 쟀음(2026-12-24) → 0.21, 여유를 두어 0.22
-FEATURE_GB_PER_MEGAPIXEL = 0.22
+# 특징점 뽑기(CPU SIFT)가 스레드 하나에 쓰는 메모리 어림. COLMAP 은 긴 변이 3200px 를 넘는 사진을 3200px 로 줄여 뽑으므로
+# '뽑을 때의 화소 수'에 비례: 4096x3072 → 3200x2400(7.7백만 화소)에서 윈도 2.6 GB · 맥 2.1 GB 를 쟀음(2026-12-24) → 백만 화소당 0.34,
+# 여유를 두어 0.36. 원본을 읽어 들이는 몫은 원본 백만 화소당 0.02.
+FEATURE_MAX_SIDE = 3200
+FEATURE_GB_PER_MEGAPIXEL = 0.36
+FEATURE_GB_PER_SOURCE_MEGAPIXEL = 0.02
 
 
-def feature_threads(megapixels: float, cores: int | None = None, memory: tuple[float, float] | None = None) -> int:
-    """특징점 뽑기에 쓸 스레드 수: 코어 수와, 쓸 수 있는 메모리의 70% 를 스레드 하나가 쓰는 양으로 나눈 것 가운데 작은 쪽. 적어도 1."""
+def feature_threads(megapixels: float, long_side: int = 0, cores: int | None = None, memory: tuple[float, float] | None = None) -> int:
+    """특징점 뽑기에 쓸 스레드 수: 코어 수와, 쓸 수 있는 메모리의 70% 를 스레드 하나가 쓰는 양으로 나눈 것 가운데 작은 쪽. 적어도 1.
+    megapixels · long_side = 가장 큰 사진의 화소 수(백만)와 긴 변(px, 모르면 0)."""
     cores = cores or os.cpu_count() or 4
     total, avail = memory if memory is not None else memory_gb()
     if total <= 0:
         return max(1, min(cores, 4))                     # 메모리를 모르면 조심해서
     budget = min(avail, total) * 0.7
-    per = max(0.3, FEATURE_GB_PER_MEGAPIXEL * max(megapixels, 0.1) + 0.1)
+    mp = max(megapixels, 0.1)
+    used = mp * min(1.0, (FEATURE_MAX_SIDE / long_side) ** 2) if long_side > 0 else mp
+    per = max(0.3, FEATURE_GB_PER_MEGAPIXEL * used + FEATURE_GB_PER_SOURCE_MEGAPIXEL * mp + 0.1)
     return max(1, min(cores, int(budget / per)))
 
 

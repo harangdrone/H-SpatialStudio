@@ -186,7 +186,8 @@ def selftest(win):
             url = str(win.get_current_url())
         except Exception as e:  # noqa: BLE001
             url = f"? {e}"
-        stayed = own(href) and not href.startswith("about:") and (src is None or (own(src) and not src.startswith("about:")))
+        src_ok = (own(src) and not src.startswith("about:")) if src is not None else sys.platform != "win32"   # 윈도에서 못 읽으면 통과로 보지 않음
+        stayed = own(href) and not href.startswith("about:") and src_ok
         new = len(STATE["blocked"]) - n0
         good = stayed and new >= want
         ok = ok and good
