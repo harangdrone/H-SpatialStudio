@@ -529,7 +529,12 @@ function showStart() {
 }
 $("btnStart").onclick = async () => {
   $("btnStart").disabled = true;
-  const r = await api("/api/start", { inputs, out: $("out").value.trim(), name: $("name").value.trim(), preset: presetNow(), frameEvery: $("frameEvery").value || null, mesh: $("mesh").checked, segment: $("segment").checked });
+  const req = { inputs, out: $("out").value.trim(), name: $("name").value.trim(), preset: presetNow(), frameEvery: $("frameEvery").value || null, mesh: $("mesh").checked, segment: $("segment").checked };
+  let r = await api("/api/start", req);
+  if (r.exists) {      // 그 폴더에 앞 결과가 있음 — 묻고 나서만 덮어씀
+    if (!confirm(T("이 결과 폴더에 이미 3DGS 결과가 있습니다.\n" + r.out + "\n\n새 결과로 바꿀까요? 앞의 3DGS 결과는 남지 않습니다.", "This result folder already holds a 3DGS result.\n" + r.out + "\n\nReplace it with a new one? The earlier 3DGS result will not be kept."))) { showStart(); return; }
+    r = await api("/api/start", Object.assign(req, { overwrite: true }));
+  }
   if (r.error) { toast(r.error, 4000); return; }
   $("out").value = r.out; since = 0; $("log").textContent = ""; $("logBox").open = false; setView = null;
   if (viewerSrc) closeViewer();

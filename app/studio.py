@@ -492,6 +492,8 @@ class H(BaseHTTPRequestHandler):
             if not inputs:
                 return self._json({"error": tr("사진·영상 폴더나 파일을 골라 주세요", "Choose a folder or files of photos / videos")}, 400)
             out = b.get("out") or default_out(inputs)
+            if not b.get("overwrite") and (Path(out) / "model.ply").is_file():      # 앞 결과를 묻지 않고 덮어쓰지 않음
+                return self._json({"exists": True, "out": out})
             fe = b.get("frameEvery")
             job = Job(inputs if len(inputs) > 1 else inputs[0], Path(out), b.get("preset", "normal"), b.get("name") or "",
                       frame_every=float(fe) if fe else None, mesh=bool(b.get("mesh")),
