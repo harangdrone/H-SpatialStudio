@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from engines import IS_WIN, app_dir, brush_flags, colmap_env, find_brush, find_colmap, gpu_memory_gb, gpu_total_gb, has_nvidia, colmap_that_starts
+from engines import IS_WIN, app_dir, brush_flags, colmap_env, find_brush, find_colmap, gpu_memory_gb, gpu_total_gb, has_nvidia, colmap_that_starts, feature_threads, MEMORY_CODES
 
 HERE = Path(__file__).resolve().parent
 for cand in (HERE / "recon", HERE.parent / "recon"):
@@ -96,6 +96,7 @@ CHECKPOINT_EVERY = 2000
 # 코드 1 로 끝났어도 이 줄이 있으면 그래픽 장치가 멈춘 것(메모리 부족이 이 자리에서 드러나거나 GPU 시간 초과 — macOS 감시·윈도 TDR)
 # → 가우시안을 줄여 이어서 하면 풀림(엔진 문서 4-3)
 # macOS 가 '화면 반응을 방해한다'며 그래픽 작업을 끊은 것 — 메모리 부족이 아니라 다른 프로그램과 그래픽을 함께 쓸 때 남
+POSITION_LINE = re.compile(r"\bGPS:|\bLAT=|\bLON=|\bALT=", re.I)   # COLMAP 이 사진마다 적는 좌표 줄 — 기록 · 오류 글에 남기지 않음
 ILLEGAL_INSTRUCTION = {0xC000001D, 0xC000001D - (1 << 32)}   # 윈도: 이 CPU 에 없는 명령을 만나 프로그램이 죽은 종료 코드
 GPU_BUSY = re.compile(r"Impacting Interactivity", re.I)
 GPU_LOST = re.compile(r"Failed to read counts|device lost|DeviceLost|Impacting Interactivity", re.I)
@@ -208,6 +209,21 @@ STEP_EN = {"prep": "Prepare photos & videos", "features": "Find features", "matc
            "undistort": "Undistort", "train": "3DGS training", "finish": "Orientation & map position", "mesh": "Mesh & photo texture",
            "segment": "Auto classification"}
 WEIGHT = {"prep": 4, "features": 7, "match": 15, "mapper": 10, "undistort": 2, "train": 60, "finish": 3, "mesh": 15, "segment": 15}
+
+
+def largest_megapixels(folder: Path, sample: int = 40) -> float:
+    """폴더(하위 포함)에서 파일 크기가 큰 사진 몇 장을 열어 본 가장 큰 화소 수(백만). 못 읽으면 12."""
+    from PIL import Image
+    files = sorted((f for f in Path(folder).rglob("*") if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png")),
+                   key=lambda f: f.stat().st_size, reverse=True)[:sample]
+    best = 0.0
+    for f in files:
+        try:
+            with Image.open(f) as im:
+                best = max(best, im.size[0] * im.size[1] / 1e6)
+        except Exception:  # noqa: BLE001
+            pass
+    return best or 12.0
 
 
 class Cancelled(Exception):
@@ -367,7 +383,7 @@ class Job:
         self.last_code, self.last_hs, self.last_gpu_lost, self.last_gpu_busy = None, [], False, False
         for line in self._proc.stdout:
             line = line.rstrip()
-            if not line:
+            if not line or POSITION_LINE.search(line):
                 continue
             if GPU_LOST.search(line):        # 그래픽 장치 멈춤(GPU 시간 초과·장치 잃음) — 코드 1 이어서 학습 판단(train_once)
                 self.last_gpu_lost = True
@@ -757,11 +773,36 @@ class Job:
                 seen["n"] += 1
                 self.step_frac = seen["n"] / max(n_img, 1)
         gpu = [] if self._gpu else ["--FeatureExtraction.use_gpu", "0"]
+        mp = largest_megapixels(img)
+        threads = {"n": feature_threads(mp)}
+        self.log(tr(f"   특징점: 스레드 {threads['n']}개 (가장 큰 사진 {mp:.1f}백만 화소 · 메모리에 맞춤)",
+                    f"   Features: {threads['n']} threads (largest photo {mp:.1f} megapixels, fitted to the memory)"))
+
+        def features(cmd, **kw):
+            """특징점 뽑기. 메모리가 모자라 죽은 것으로 보이면 스레드를 반으로 줄여 한 번만 다시(뽑아 둔 사진은 건너뜀)."""
+            try:
+                self.run([*cmd, "--FeatureExtraction.num_threads", threads["n"]], **kw)
+            except RuntimeError:
+                if self.last_code not in MEMORY_CODES or threads["n"] <= 1:
+                    if self.last_code in MEMORY_CODES:
+                        raise RuntimeError(tr("사진에서 특징점을 뽑다가 메모리가 모자랐습니다. 다른 프로그램을 닫고 다시 하거나, 품질을 '빠르게'로 낮춰 주세요.",
+                                              "Ran out of memory while extracting features. Close other programs and try again, or choose the Fast quality.")) from None
+                    raise
+                threads["n"] = max(1, threads["n"] // 2)
+                self.log(tr(f"   메모리가 모자란 것으로 보여 스레드 {threads['n']}개로 다시 합니다", f"   Looks like it ran out of memory - trying again with {threads['n']} threads"))
+                try:
+                    self.run([*cmd, "--FeatureExtraction.num_threads", threads["n"]], **kw)
+                except RuntimeError:
+                    if self.last_code in MEMORY_CODES:
+                        raise RuntimeError(tr("사진에서 특징점을 뽑다가 메모리가 모자랐습니다. 다른 프로그램을 닫고 다시 하거나, 품질을 '빠르게'로 낮춰 주세요.",
+                                              "Ran out of memory while extracting features. Close other programs and try again, or choose the Fast quality.")) from None
+                    raise
+
         if prep["lists"].get("persp"):
-            self.run([colmap, "feature_extractor", "--database_path", db, "--image_path", img, "--image_list_path", prep["lists"]["persp"],
+            features([colmap, "feature_extractor", "--database_path", db, "--image_path", img, "--image_list_path", prep["lists"]["persp"],
                       "--ImageReader.single_camera_per_folder", "1", "--ImageReader.camera_model", "OPENCV", *gpu], env=env, watch=feat_watch)
         if prep["lists"].get("pano"):
-            self.run([colmap, "feature_extractor", "--database_path", db, "--image_path", img, "--image_list_path", prep["lists"]["pano"],
+            features([colmap, "feature_extractor", "--database_path", db, "--image_path", img, "--image_list_path", prep["lists"]["pano"],
                       "--ImageReader.single_camera_per_folder", "1", "--ImageReader.camera_model", "SIMPLE_PINHOLE",
                       "--ImageReader.camera_params", prep["pano_params"], "--ImageReader.mask_path", self.work / "masks", *gpu],
                      env=env, watch=feat_watch)
@@ -769,7 +810,7 @@ class Job:
             self.run([colmap, "rig_configurator", "--database_path", db, "--rig_config_path", self.work / "rig_config.json"], env=env)
         if prep["lists"].get("fish"):   # 360 원본 어안 — 렌즈마다 한 카메라(초점·왜곡은 위치 계산 때 보정), 특징점은 2048px(NVIDIA)·1600px(CPU, 맥 사진당 약 0.5초)로 줄여 찾음
             fp = prep["fish"]
-            self.run([colmap, "feature_extractor", "--database_path", db, "--image_path", img, "--image_list_path", prep["lists"]["fish"],
+            features([colmap, "feature_extractor", "--database_path", db, "--image_path", img, "--image_list_path", prep["lists"]["fish"],
                       "--ImageReader.single_camera_per_folder", "1", "--ImageReader.camera_model", "OPENCV_FISHEYE",
                       "--ImageReader.camera_params", f"{fp['f0']:.3f},{fp['f0']:.3f},{fp['side'] / 2},{fp['side'] / 2},0,0,0,0",
                       "--ImageReader.mask_path", self.work / "masks",

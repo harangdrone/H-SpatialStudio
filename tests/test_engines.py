@@ -51,6 +51,38 @@ class Colmap(unittest.TestCase):
             self.assertFalse(engines.cpu_has_avx2())
 
 
+class FeatureThreads(unittest.TestCase):
+    def test_fits_the_memory(self):
+        # 12.6-megapixel photos on a PC with 64 GB of which 45 GB are free: far fewer than its 32 threads
+        n = engines.feature_threads(12.6, cores=32, memory=(64.0, 45.0))
+        self.assertTrue(8 <= n <= 11, n)
+        self.assertLessEqual(n * 2.6, 45.0 * 0.7)                     # measured 2.6 GB a thread
+        self.assertEqual(engines.feature_threads(12.6, cores=32, memory=(8.0, 2.0)), 1)      # never zero
+        self.assertEqual(engines.feature_threads(1.2, cores=8, memory=(16.0, 10.0)), 8)       # small photos: all cores
+        self.assertEqual(engines.feature_threads(12.6, cores=32, memory=(0.0, 0.0)), 4)       # memory unknown: careful
+
+    def test_memory_is_read_on_this_computer(self):
+        total, avail = engines.memory_gb()
+        self.assertGreater(total, 1.0)
+        self.assertTrue(0 < avail <= total)
+
+    def test_codes_of_a_program_that_ran_out_of_memory(self):
+        for c in (0xC0000409, 0xC0000409 - (1 << 32), -9, 137):
+            self.assertIn(c, engines.MEMORY_CODES)
+        self.assertNotIn(1, engines.MEMORY_CODES)
+
+    def test_largest_photo(self):
+        import pipeline
+        from PIL import Image
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        (Path(d.name) / "a").mkdir()
+        Image.new("RGB", (400, 300)).save(Path(d.name) / "a" / "small.jpg")
+        Image.new("RGB", (2000, 1500)).save(Path(d.name) / "big.jpg")
+        self.assertAlmostEqual(pipeline.largest_megapixels(Path(d.name)), 3.0)
+        self.assertEqual(pipeline.largest_megapixels(Path(d.name) / "none"), 12.0)
+
+
 @unittest.skipIf(sys.platform == "win32", "uses shell scripts as stand-ins for the programs")
 class RunFallsBack(unittest.TestCase):
     def test_step_runs_again_with_the_first_program(self):
@@ -70,6 +102,14 @@ class RunFallsBack(unittest.TestCase):
             pipeline.Job.run(job, [avx2, "matcher", Path(d.name) / "out.txt"])
         self.assertEqual((Path(d.name) / "out.txt").read_text().strip(), "ran matcher")
         self.assertTrue(any("running colmap" in x for x in lines), lines)
+        # the position lines that COLMAP prints for a photo stay out of the log, also when the program fails
+        plain.write_text("#!/bin/sh\necho '  GPS:             LAT=12.345678, LON=98.765432, ALT=10.000'\necho 'error: last words'\nexit 3\n")
+        del lines[:]
+        with self.assertRaises(RuntimeError):
+            pipeline.Job.run(job, [plain, "x"])
+        self.assertTrue(any("last words" in x for x in lines), lines)
+        self.assertFalse(any("LAT=" in x or "12.345678" in x for x in lines), lines)
+        plain.write_text("#!/bin/sh\necho ran $1 > \"$2\"\n")
         avx2.write_text("#!/bin/sh\nexit 3\n")                     # any other failure is not retried
         with mock.patch.object(pipeline, "ILLEGAL_INSTRUCTION", {7}), self.assertRaises(RuntimeError):
             pipeline.Job.run(job, [avx2, "matcher", Path(d.name) / "out2.txt"])

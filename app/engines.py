@@ -53,6 +53,50 @@ def find_colmap() -> str | None:
     return _first([os.environ.get("HD_COLMAP"), *ours, *other])
 
 
+def memory_gb() -> tuple[float, float]:
+    """(이 컴퓨터의 메모리, 지금 쓸 수 있는 메모리) GB. 알 수 없으면 (0, 0)."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("n", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+                            ("tpage", ctypes.c_ulonglong), ("apage", ctypes.c_ulonglong), ("tvirt", ctypes.c_ulonglong), ("avirt", ctypes.c_ulonglong),
+                            ("ext", ctypes.c_ulonglong)]
+            m = MS()
+            m.n = ctypes.sizeof(MS)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return 0.0, 0.0
+            return m.total / 2**30, m.avail / 2**30
+        total = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2**30
+        if sys.platform == "darwin":                       # 맥은 '빈 메모리'가 늘 작게 나오므로(파일 캐시) 전체에서 어림
+            return total, max(total - 4.0, total * 0.5)
+        return total, os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2**30
+    except Exception:
+        return 0.0, 0.0
+
+
+# 특징점 뽑기(CPU SIFT)가 스레드 하나에 쓰는 메모리 어림: 사진 백만 화소당 GB. 4096x3072(12.6백만 화소)에서
+# 윈도 2.6 GB · 맥 2.1 GB 를 쟀음(2026-12-24) → 0.21, 여유를 두어 0.22
+FEATURE_GB_PER_MEGAPIXEL = 0.22
+
+
+def feature_threads(megapixels: float, cores: int | None = None, memory: tuple[float, float] | None = None) -> int:
+    """특징점 뽑기에 쓸 스레드 수: 코어 수와, 쓸 수 있는 메모리의 70% 를 스레드 하나가 쓰는 양으로 나눈 것 가운데 작은 쪽. 적어도 1."""
+    cores = cores or os.cpu_count() or 4
+    total, avail = memory if memory is not None else memory_gb()
+    if total <= 0:
+        return max(1, min(cores, 4))                     # 메모리를 모르면 조심해서
+    budget = min(avail, total) * 0.7
+    per = max(0.3, FEATURE_GB_PER_MEGAPIXEL * max(megapixels, 0.1) + 0.1)
+    return max(1, min(cores, int(budget / per)))
+
+
+# 메모리가 모자라 죽은 것으로 보이는 종료 코드(윈도: 스택 검사 · 메모리 없음 · 커밋 한도 · 잘못된 접근, 그 밖: 강제 종료 · 중단)
+MEMORY_CODES = {0xC0000409, 0xC0000017, 0xC000012D, 0xC0000005, -9, -6, 137, 134}
+MEMORY_CODES |= {c - (1 << 32) for c in list(MEMORY_CODES) if c > 0x7FFFFFFF}
+
+
 def colmap_that_starts(colmap: str, env: dict | None = None) -> tuple[str, str]:
     """(쓸 프로그램, 알릴 글). AVX2 프로그램이 이 PC 에서 시작하지 못하면 한 번만 첫 프로그램으로 되돌림."""
     p = Path(colmap)
