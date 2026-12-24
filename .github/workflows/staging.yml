@@ -100,8 +100,9 @@ jobs:
           TAG="staging-${GITHUB_RUN_NUMBER}"
           F=$(ls dist/HSpatialStudio-Setup-*.exe)
           sha256sum "$F" > "$F.sha256"
+          (cd dist/HSpatialStudio && sha256sum HSpatialStudio.exe) > dist/program.sha256
           gh release create "$TAG" --draft --title "Staging build $GITHUB_RUN_NUMBER ($GITHUB_SHA)" --notes "For testing only. Commit $GITHUB_SHA." --target "$GITHUB_SHA"
-          gh release upload "$TAG" "$F" "$F.sha256" dist/files.txt dist/licenses.tar
+          gh release upload "$TAG" "$F" "$F.sha256" dist/files.txt dist/licenses.tar dist/program.sha256
       - name: Window test
         if: runner.os == 'Windows'
         shell: bash
