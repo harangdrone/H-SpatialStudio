@@ -4,6 +4,11 @@ subprojects/xsf/LICENSES_bundled.txt. Taken unchanged from the source distributi
   sha256 52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307
 Files ending in .header.txt are the comment at the top of the source file of that name.
 L-BFGS-B: LICENSES_bundled.txt names scipy/optimize/__lbfgsb.c for the details; that file is not in the source
-distribution. The L-BFGS-B source in it (scipy/optimize/src/lbfgsb.c) names its authors (Ciyou Zhu, in collaboration
-with R. H. Byrd, P. Lu-Chen and J. Nocedal) and carries no license text of its own; LICENSES_bundled.txt states
-BSD-3-Clause for it.
+distribution, and the L-BFGS-B source in it (scipy/optimize/src/lbfgsb.c) carries no license text. The folder L-BFGS-B
+therefore holds the license file of the original distribution and the conditions as SciPy stated them:
+  L-BFGS-B/License.txt: License.txt of Lbfgsb.3.0.tar.gz,
+    https://users.iems.northwestern.edu/~nocedal/Software/Lbfgsb.3.0.tar.gz
+    (archive sha256 f5b9a1c8c30ff6bcc8df9b5d5738145f4cbe4c7eadec629220e808dcf0e54720,
+     file sha256 919e78c1c48cc7d179efe63075590cfb5942e6ae1da2bf373dd754fe795139b5)
+  L-BFGS-B/README-excerpt.txt: the section "License of L-BFGS-B (Fortran code)" of scipy/optimize/lbfgsb_src/README,
+    https://github.com/scipy/scipy at v1.14.1 (commit 92d2a8592782ee19a1161d0bf3fc2241ba78bb63)
