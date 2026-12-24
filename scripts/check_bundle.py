@@ -39,7 +39,7 @@ ALLOWED = {
     # pywebview (Windows: WebView2 loader and pythonnet)
     "webview2loader", "microsoft.web.webview2.core", "microsoft.web.webview2.winforms", "python.runtime", "clrloader", "nethost", "webbrowserinterop.x64", "webbrowserinterop.x86",
     # engines
-    "colmap", "brush-cli", "hs-media",
+    "colmap", "colmap-avx2", "brush-cli", "hs-media",
 }
 
 # Python extension modules (.so / .pyd) are allowed by the top-level package they belong to.
