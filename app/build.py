@@ -63,6 +63,7 @@ def make_icons(build: Path):
 # 빌드에 넣지 않을 NVIDIA 런타임 DLL(onnxruntime 의 onnxruntime_providers_*.dll 은 우리 것이라 남김)
 NVIDIA_DLL = re.compile(r"^(cudart|cublas|cublasLt|cufft|curand|cusparse|cusolver|cusolverMg|nvrtc|nvrtc-builtins|nvJitLink|cupti|"
                         r"cudnn[a-z_]*|nppc|nppi[a-z]*|npps|nvblas)64_\d+(_\d+)?\.dll$|^(nvinfer[a-z_]*|nvonnxparser)_\d+\.dll$", re.I)
+WINDOWS_OWN = re.compile(r"(api-ms-win-.*|ucrtbase)\.dll$", re.I)   # Universal CRT: 윈도 10 이상에 들어 있음
 NVIDIA_DIR = re.compile(r"NVIDIA GPU Computing Toolkit|[\\/]NVIDIA[\\/]CUDNN|[\\/]TensorRT", re.I)
 
 
@@ -104,6 +105,12 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
         for f in gone:
             f.unlink()
         print("NVIDIA DLL 뺌:", ", ".join(sorted(f.name for f in gone)) or "없음")
+        # 윈도 10 · 11 이 제공하는 Universal CRT(api-ms-win-*.dll · ucrtbase.dll)는 넣지 않고 운영체제 것을 씀. 쓰지 않는 TensorRT 실행기도 뺌.
+        # 다시 들어오면 scripts/check_bundle.py 가 멈춤(허용 목록에 없음).
+        gone = [f for f in app.rglob("*.dll") if WINDOWS_OWN.match(f.name) or f.name.lower() == "onnxruntime_providers_tensorrt.dll"]
+        for f in gone:
+            f.unlink()
+        print(f"운영체제 것을 쓰는 DLL · 안 쓰는 DLL 뺌: {len(gone)}개 —", ", ".join(sorted({f.name for f in gone})[:6]), "…" if len(gone) > 6 else "")
     # pywebview 의 빌드용 파일(PyInstaller 훅) — 앱은 쓰지 않음
     for d in [d for d in app.rglob("__pyinstaller") if d.is_dir()]:
         shutil.rmtree(d)

@@ -24,7 +24,7 @@ NATIVE = (".dylib", ".so", ".dll", ".pyd", ".exe")
 ALLOWED = {
     # program, Python, PyInstaller
     "hspatialstudio", "python", "python3", "python312", "libpython3.12", "python314", "libpython3.14", "libzstd", "vcruntime140", "vcruntime140_1", "msvcp140", "msvcp140_1",
-    "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "vcruntime140_threads", "concrt140", "vcomp140", "ucrtbase", "libcrypto", "libssl", "libffi", "libsqlite3", "sqlite3", "liblzma", "libbz2", "libz",
+    "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "vcruntime140_threads", "concrt140", "vcomp140", "libcrypto", "libssl", "libffi", "libsqlite3", "sqlite3", "liblzma", "libbz2", "libz",
     "libmpdec", "libncursesw", "libexpat", "tcl86t", "tk86t", "zlib1", "libintl",
     # FFmpeg (LGPL build, dynamically linked) for PyAV
     "libavcodec", "libavdevice", "libavfilter", "libavformat", "libavutil", "libswresample", "libswscale",
@@ -163,7 +163,7 @@ BY_NAME = {  # native file (as base_name gives it) -> patterns, any one of which
     "_lzma": [PY + "xz-*"], "_bz2": [PY + "bzip2-*"], "libmpdec": [PY + "mpdecimal-*"], "_decimal": [PY + "mpdecimal-*"],
     "libexpat": [PY + "expat-*"], "pyexpat": [PY + "expat-*"], "_elementtree": [PY + "expat-*"], "zlib1": [PY + "zlib-*"], "zlib": [PY + "zlib-*"],
     **{n: ["licenses/microsoft-visual-cpp-runtime.txt"] for n in ("vcruntime140", "vcruntime140_1", "vcruntime140_threads", "msvcp140", "msvcp140_1",
-                                                                 "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "msvcp140-", "concrt140", "vcomp140", "ucrtbase")},
+                                                                 "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "msvcp140-", "concrt140", "vcomp140")},
     **{n: ["licenses/ffmpeg/COPYING.LGPLv2.1"] for n in ("libavcodec", "libavdevice", "libavfilter", "libavformat", "libavutil", "libswresample", "libswscale",
                                                          "avcodec", "avdevice", "avfilter", "avformat", "avutil", "swresample", "swscale")},
     "libgcc_s_seh": ["licenses/ffmpeg/**/COPYING.RUNTIME"], "libwinpthread": ["licenses/ffmpeg/**/COPYING.MinGW-w64-runtime.txt"],
@@ -226,7 +226,25 @@ def check_pyz(root: Path) -> list:
 # --release: account names of the machines that built the files we take as they are (Python, wheels, hosted CI runners).
 # A home-folder path with any other name means a file was built on somebody's own machine.
 KNOWN_BUILDERS = {"runner", "runneradmin", "cloudtest", "sysadmin", "ronald", "barney", "user", "shared", "vsts", "vssadministrator", "buildbot"}
-HOME_RE = re.compile(rb"(?<![A-Za-z0-9.])(?:/Users/|/home/|[A-Za-z]:[\\/]Users[\\/])([A-Za-z0-9_.-]{1,32})[\\/]")
+HOME_RE = re.compile(rb"(?:/Users/|/home/|[A-Za-z]:[\\/]Users[\\/])([A-Za-z0-9_.-]{1,32})[\\/]")
+URL_RE = re.compile(rb"https?://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+")   # the /home/ inside a web address is not a folder
+# Paths of other people's build machines inside files we take as they are: only this file name with these names.
+# A new version with another name stops the check again.
+FOREIGN_BUILDERS = {
+    "clrloader.dll": {"benedikt"},                          # clr_loader 0.3.1: build path of the project's maintainer
+    "onnxruntime_providers_cuda.dll": {"scratch.jdemouth_sw", "scratch.svc_compute_arch", "scratch.nkorobov_sw", "tlwu"},   # onnxruntime-gpu 1.26.0: build paths of its makers
+    "third-party-licenses.txt": {"radzivon"},               # engine notices: a path in a source comment of the pxfm crate, copied as it is
+}
+
+
+def home_names(data: bytes) -> set:
+    """Names of home folders in paths found in the data, lower case. Paths inside a web address do not count."""
+    urls = [m.span() for m in URL_RE.finditer(data)]
+    out = set()
+    for m in HOME_RE.finditer(data):
+        if not any(a <= m.start() < b for a, b in urls):
+            out.add(m.group(1).decode().lower())
+    return out
 
 
 def check_release(root: Path) -> list:
@@ -236,7 +254,7 @@ def check_release(root: Path) -> list:
         if not f.is_file() or f.is_symlink():
             continue
         data = f.read_bytes()
-        names = {m.group(1).decode().lower() for m in HOME_RE.finditer(data)} - KNOWN_BUILDERS
+        names = home_names(data) - KNOWN_BUILDERS - FOREIGN_BUILDERS.get(f.name.lower(), set())
         if names:
             bad.append(f"home-folder path of an unknown build account ({len(names)} name(s)) in {f.relative_to(root)}")
         if f.name == "SOURCE.txt" and b"not a release" in data:

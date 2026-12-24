@@ -358,6 +358,14 @@ class H(BaseHTTPRequestHandler):
             if not self._local_only():
                 return self._json({"error": "forbidden"}, 403)
             return self._json({k: winguard.STATE[k] for k in ("base", "blocked", "reputation")} | {"attached": bool(winguard.STATE["guard"])})
+        if u.path == "/api/selfcheck":                 # 묶음 확인(시험용): 분류에 쓰는 onnxruntime 이 불리는지 · 쓸 수 있는 실행기
+            if not self._local_only():
+                return self._json({"error": "forbidden"}, 403)
+            try:
+                import onnxruntime as ort
+                return self._json({"onnxruntime": ort.__version__, "providers": ort.get_available_providers()})
+            except Exception as e:  # noqa: BLE001
+                return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
         if u.path.startswith("/api/ext/"):
             if not self._local_only():
                 return self._json({"error": "forbidden"}, 403)

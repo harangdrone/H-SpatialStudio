@@ -42,7 +42,8 @@ jobs:
           # every package, also the ones that come along, in the version of the list for this system; stop when the list does not cover requirements.txt
           L=app/requirements-${{ runner.os == 'Windows' && 'windows' || 'macos' }}.lock
           python -m pip install -r "$L"
-          MISS="$(python -m pip install --dry-run -r app/requirements.txt pyinstaller==6.22.3 2>&1 | grep -i '^Would install' || true)"
+          python -m pip install --dry-run -r app/requirements.txt pyinstaller==6.22.3 > dry.txt 2>&1 || { cat dry.txt; echo "pip could not check the list"; exit 1; }
+          MISS="$(grep -i '^Would install' dry.txt || true)"
           [ -z "$MISS" ] || { echo "$L does not cover app/requirements.txt: $MISS"; exit 1; }
       - name: Unit tests (no extension = unchanged behaviour)
         env:
@@ -72,6 +73,15 @@ jobs:
           curl -sf http://127.0.0.1:8797/ | grep -q '<html lang="ko">'
           curl -sf -X POST -H "Content-Type: application/json" -d '{"lang":"en"}' http://127.0.0.1:8797/api/lang | grep -q '"en"'
           curl -sf http://127.0.0.1:8797/ -o index.html && grep -q "H-Spatial Studio" index.html
+          # the three engines and the classifier library start without the files left out of the package
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            [ -z "$(find dist/HSpatialStudio -iname 'api-ms-win-*.dll' -o -iname 'ucrtbase.dll' -o -iname 'onnxruntime_providers_tensorrt.dll')" ]
+            "$C" help > colmap_help.txt 2>&1 || true; grep -qi "colmap" colmap_help.txt
+            M=$(find $H/engines/media -iname 'hs-media*.exe' | head -1); "$M" --help > media_help.txt 2>&1 || true; [ -s media_help.txt ]
+            curl -sf http://127.0.0.1:8797/api/selfcheck > selfcheck.json; cat selfcheck.json
+            grep -q "CPUExecutionProvider" selfcheck.json && grep -q "CUDAExecutionProvider" selfcheck.json
+            ls $H/_internal/onnxruntime/capi/onnxruntime_providers_cuda.dll $H/_internal/onnxruntime/capi/onnxruntime_providers_shared.dll
+          fi
           curl -sf http://127.0.0.1:8797/viewer.html -o viewer.html && grep -q "SplatMesh" viewer.html
           python -c "import av,webview;print('av',av.__version__)"
       - uses: actions/upload-artifact@v4
