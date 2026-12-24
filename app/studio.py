@@ -363,6 +363,8 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "forbidden"}, 403)
             try:
                 import onnxruntime as ort
+                if hasattr(ort, "disable_telemetry_events"):
+                    ort.disable_telemetry_events()
                 return self._json({"onnxruntime": ort.__version__, "providers": ort.get_available_providers()})
             except Exception as e:  # noqa: BLE001
                 return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
