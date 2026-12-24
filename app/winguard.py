@@ -45,16 +45,27 @@ def _guard_windows(win):
         core = control.CoreWebView2
 
         def on_nav(sender, args):                          # 주 화면 · 프레임의 모든 이동(리디렉션 포함)
-            uri = str(args.Uri)
-            if not own(uri):
+            try:
+                uri = str(args.Uri)
+                ok = own(uri)
+            except Exception:  # noqa: BLE001  — 검사가 실패하면 막는 쪽으로
                 args.Cancel = True
-                outside(uri, bool(getattr(args, "IsUserInitiated", False)))
+                return
+            if not ok:
+                args.Cancel = True
+                try:
+                    outside(uri, bool(getattr(args, "IsUserInitiated", False)))
+                except Exception:  # noqa: BLE001
+                    pass
 
-        def on_new_window(sender, args):                   # window.open · target=_blank
+        def on_new_window(sender, args):                   # window.open · target=_blank — 새 창은 어느 주소든 만들지 않음
             args.Handled = True
-            uri = str(args.Uri)
-            if not own(uri):
-                outside(uri, bool(getattr(args, "IsUserInitiated", False)))
+            try:
+                uri = str(args.Uri)
+                if not own(uri):
+                    outside(uri, bool(getattr(args, "IsUserInitiated", False)))
+            except Exception:  # noqa: BLE001
+                pass
 
         core.NavigationStarting += on_nav
         core.FrameNavigationStarting += on_nav
@@ -79,13 +90,21 @@ def _guard_macos():
     link = getattr(WebKit, "WKNavigationTypeLinkActivated", 0)
 
     def decide(self, webview, action, handler):
-        url = action.request().URL()
-        text = str(url.absoluteString()) if url is not None else ""
-        if own(text):
-            original(self, webview, action, handler)
+        try:
+            url = action.request().URL()
+            text = str(url.absoluteString()) if url is not None else ""
+            ok = own(text)
+        except Exception:  # noqa: BLE001  — 검사가 실패하면 막는 쪽으로
+            handler(cancel)
             return
-        handler(cancel)
-        outside(text, action.navigationType() == link)
+        if ok:
+            original(self, webview, action, handler)       # handler 는 원래 처리기가 한 번 부름
+            return
+        handler(cancel)                                    # 여기서 한 번만 — 아래에서 오류가 나도 다시 부르지 않음
+        try:
+            outside(text, action.navigationType() == link)
+        except Exception:  # noqa: BLE001
+            pass
 
     objc.classAddMethods(cls, [objc.selector(decide, selector=original.selector, signature=original.signature)])
     STATE["guard"] = (decide, original)
@@ -98,7 +117,11 @@ def install(webview_module, base: str):
     STATE["webview"] = webview_module
     webview_module.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
     if sys.platform == "darwin":
-        _guard_macos()
+        try:
+            _guard_macos()
+        except Exception:
+            webview_module.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True   # 검사가 없으면 새 창 링크를 창 안에서 열지 않게 되돌림
+            raise
 
 
 def attach(win):
