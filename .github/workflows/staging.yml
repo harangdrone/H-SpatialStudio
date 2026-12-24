@@ -110,7 +110,9 @@ jobs:
         run: |
           # the program window must really open: the page is attached, the address check works, the log has no window error
           reg query 'HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' //v pv || { echo "::error::WebView2 Runtime is not installed on this runner — the window cannot be tested"; exit 1; }
-          LOG="$USERPROFILE/HSpatialStudio/studio.log"; rm -f "$LOG"
+          taskkill //F //IM HSpatialStudio.exe || true          # the program of the smoke test is still running and holds the log
+          sleep 2
+          LOG="$USERPROFILE/HSpatialStudio/studio.log"; rm -f "$LOG" || true
           dist/HSpatialStudio/HSpatialStudio.exe --port 8798 &
           ok=0
           for i in $(seq 1 60); do

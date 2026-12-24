@@ -1,0 +1,62 @@
+name: Window test of a staging build
+
+# Installs the installer of a staging draft release on a Windows runner and runs the window test on it.
+# Runs only in a private copy of this repository, by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the staging draft release (for example staging-6)"
+        required: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Private repository only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          P="$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)"
+          [ "$P" = "true" ] || { echo "this workflow runs only in a private repository"; exit 1; }
+      - name: Installer of the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -p "HSpatialStudio-Setup-*.exe" -p "HSpatialStudio-Setup-*.exe.sha256"
+          F=$(ls HSpatialStudio-Setup-*.exe)
+          sha256sum "$F"; cat "$F.sha256"
+          [ "$(sha256sum "$F" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$F.sha256")" ]
+      - name: Install
+        shell: pwsh
+        run: |
+          $f = (Get-ChildItem HSpatialStudio-Setup-*.exe)[0].FullName
+          $p = Start-Process -FilePath $f -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\H-Spatial Studio\HSpatialStudio.exe")) { throw "the program is not installed" }
+      - name: Window test
+        shell: bash
+        env:
+          HD_GUARD_TEST: "1"
+        run: |
+          # the program window must really open: the page is attached, the address check works, the log has no window error
+          reg query 'HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' //v pv || { echo "::error::WebView2 Runtime is not installed on this runner — the window cannot be tested"; exit 1; }
+          LOG="$USERPROFILE/HSpatialStudio/studio.log"; rm -f "$LOG" || true
+          "$LOCALAPPDATA/Programs/H-Spatial Studio/HSpatialStudio.exe" --port 8798 &
+          ok=0
+          for i in $(seq 1 60); do
+            sleep 3
+            curl -sf http://127.0.0.1:8798/api/window-guard > guard.json || continue
+            python -c "import json,sys;g=json.load(open('guard.json',encoding='utf-8'));sys.exit(0 if g.get('test') else 1)" && { ok=1; break; }
+            if [ -f "$LOG" ] && grep -q "창 오류" "$LOG"; then break; fi
+          done
+          cat guard.json || true; echo; [ ! -f "$LOG" ] || cat "$LOG"
+          taskkill //F //IM HSpatialStudio.exe || true
+          if [ -f "$LOG" ] && grep -q "창 오류" "$LOG"; then echo "::error::the window did not open"; exit 1; fi
+          [ "$ok" = 1 ] || { echo "::error::no window test result"; exit 1; }
+          python -c "import json;g=json.load(open('guard.json',encoding='utf-8'));print(g);assert g['attached'] and g['test']['pass'] and g['reputation']=='off'"
