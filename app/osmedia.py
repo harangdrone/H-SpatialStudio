@@ -38,6 +38,16 @@ def no_h265() -> str:
               "This PC cannot open H.265 video. Convert it to H.264 and add it again.")
 
 
+def no_h265_for(w: int, h: int) -> str:
+    """H.265 영상을 못 연 까닭 — 윈도의 해독기는 4096×2304 보다 큰 영상을 그래픽카드 해독기로만 읽음."""
+    if sys.platform.startswith("win") and (w > 4096 or h > 2304):
+        return tr(f"이 영상({w}×{h})은 이 PC의 H.265 해독기가 읽을 수 있는 크기를 넘습니다. 그래픽카드 드라이버를 최신으로 올리거나, "
+                  "카메라 앱에서 3840×2160 이하 또는 H.264로 내보내 다시 넣어 주세요.",
+                  f"This video ({w}×{h}) is larger than the H.265 decoder of this PC can read. Update the graphics driver, "
+                  "or export it from the camera app at 3840×2160 or smaller, or as H.264, and add it again.")
+    return no_h265()
+
+
 def no_heic() -> str:
     if sys.platform.startswith("win"):
         return tr("이 PC에서는 HEIC 사진을 열 수 없습니다 — Microsoft Store 의 'HEVC 비디오 확장'과 'HEIF 이미지 확장'을 설치하거나 JPG 로 바꿔서 넣어 주세요",

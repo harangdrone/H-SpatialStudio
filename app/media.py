@@ -309,7 +309,7 @@ def video_info(path: Path, gps: bool = True, why: list | None = None):
         return None
     if st["src"] is None:
         if why is not None:
-            why.append(osmedia.no_h265() if st["codec"] in ("hevc", "?") else tr("이 PC에서 풀 수 없는 영상 형식입니다", "this video format cannot be decoded on this PC"))
+            why.append(osmedia.no_h265_for(st["w"], st["h"]) if st["codec"] in ("hevc", "?") else tr("이 PC에서 풀 수 없는 영상 형식입니다", "this video format cannot be decoded on this PC"))
         return None
     w, h, dur, fps = st["w"], st["h"], st["duration"], st["fps"]
     info = dict(path=path, name=path.name, w=w, h=h, duration=dur, fps=fps, pano=is_pano_size(w, h), gps=None, vsrc=st["src"], vkey=st["key"], vrot=st["rot"])
@@ -933,7 +933,7 @@ def raw360_info(path: Path, gps: bool = True, why: list | None = None):
         return None
     if ts[0]["src"] is None:
         if why is not None:
-            why.append(osmedia.no_h265())
+            why.append(osmedia.no_h265_for(ts[0]["w"], ts[0]["h"]))
         return None
     w, h, dur, fps, src = ts[0]["w"], ts[0]["h"], ts[0]["duration"], ts[0]["fps"], ts[0]["src"]
     dual = [t["key"] for t in ts if t["w"] == w and t["h"] == h and t["src"] == src]
