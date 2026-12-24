@@ -37,7 +37,13 @@ jobs:
         with:
           python-version: "3.14.11"
       - name: Install Python packages
-        run: python -m pip install --upgrade pip -r app/requirements.txt pyinstaller==6.22.3
+        shell: bash
+        run: |
+          # every package, also the ones that come along, in the version of the list for this system; stop when the list does not cover requirements.txt
+          L=app/requirements-${{ runner.os == 'Windows' && 'windows' || 'macos' }}.lock
+          python -m pip install -r "$L"
+          MISS="$(python -m pip install --dry-run -r app/requirements.txt pyinstaller==6.22.3 2>&1 | grep -i '^Would install' || true)"
+          [ -z "$MISS" ] || { echo "$L does not cover app/requirements.txt: $MISS"; exit 1; }
       - name: Unit tests (no extension = unchanged behaviour)
         env:
           PYTHONIOENCODING: utf-8
