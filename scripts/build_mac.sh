@@ -5,6 +5,9 @@
 #   scripts/build_mac.sh                  build dist/local-mac/HSpatialStudio-<version>-macos-arm64.dmg
 #   scripts/build_mac.sh --upload v0.5.1  build, then attach the DMG to that existing GitHub release
 #   scripts/build_mac.sh --update-lock    install the newest allowed packages and rewrite app/requirements-macos.lock
+#   scripts/build_mac.sh --packages DIR --engine-sha256 HEX
+#                                         take the Brush engine archive from DIR instead of the release (it must have this sha256),
+#                                         and run the hand-out check; cannot be combined with --upload
 #
 # Clean build:
 #   - builds from `git archive HEAD` in a new temporary folder, so uncommitted and local-only files never get in
@@ -16,11 +19,15 @@ set -euo pipefail
 
 UPLOAD_TAG=""
 UPDATE_LOCK=0
+PACKAGES=""
+ENGINE_SHA=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --upload) UPLOAD_TAG="${2:?--upload needs a tag, e.g. v0.5.1}"; shift 2 ;;
     --update-lock) UPDATE_LOCK=1; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    --packages) PACKAGES="${2:?--packages needs a folder}"; shift 2 ;;
+    --engine-sha256) ENGINE_SHA="${2:?--engine-sha256 needs the sha256 of the engine archive}"; shift 2 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -32,6 +39,17 @@ PY="${HS_PYTHON:-/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.
 [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] || { echo "needs an Apple silicon Mac" >&2; exit 1; }
 [ -x "$PY" ] || { echo "Python 3.14 from python.org not found at $PY (set HS_PYTHON)" >&2; exit 1; }
 "$PY" -c 'import sys; assert sys.version_info[:3] == (3, 14, 11), sys.version' || { echo "need Python 3.14.11" >&2; exit 1; }
+if [ -n "$PACKAGES" ]; then
+  [ -z "$UPLOAD_TAG" ] || { echo "--packages cannot be combined with --upload" >&2; exit 2; }
+  [ -n "$ENGINE_SHA" ] || { echo "--packages needs --engine-sha256" >&2; exit 2; }
+  PACKAGES="$(cd "$PACKAGES" && pwd)"
+  ENGINE="$PACKAGES/hs-brush-cli-aarch64-apple-darwin.tar.xz"
+  [ -f "$ENGINE" ] || { echo "no engine archive in $PACKAGES" >&2; exit 1; }
+  GOT="$(shasum -a 256 "$ENGINE" | cut -d' ' -f1)"
+  [ "$GOT" = "$ENGINE_SHA" ] || { echo "engine archive sha256 is $GOT, not $ENGINE_SHA" >&2; exit 1; }
+elif [ -n "$ENGINE_SHA" ]; then
+  echo "--engine-sha256 needs --packages" >&2; exit 2
+fi
 if [ -n "$UPLOAD_TAG" ]; then
   command -v gh >/dev/null || { echo "gh (GitHub CLI) is needed for --upload" >&2; exit 1; }
   gh release view "$UPLOAD_TAG" -R harangdrone/H-SpatialStudio >/dev/null || { echo "release $UPLOAD_TAG not found" >&2; exit 1; }
@@ -50,6 +68,7 @@ cd "$W/src"
 
 # Minimal environment: nothing from this user's shell profile, conda or pyenv
 CLEAN=(env -i "HOME=$HOME" "PATH=/usr/bin:/bin:/usr/sbin:/sbin" "LANG=en_US.UTF-8" "PYTHONIOENCODING=utf-8" "TMPDIR=$W/")
+[ -z "$PACKAGES" ] || CLEAN+=("HD_PACKAGES=$PACKAGES" "HD_RELEASE=1")
 "${CLEAN[@]}" "$PY" -m venv "$W/venv"
 VPY="$W/venv/bin/python"
 "${CLEAN[@]}" "$VPY" -m pip install -q --upgrade pip

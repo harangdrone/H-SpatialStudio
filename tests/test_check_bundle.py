@@ -40,5 +40,64 @@ class HomePaths(unittest.TestCase):
         self.assertEqual(check_bundle.foreign_ok(P("THIRD-PARTY-LICENSES.txt"), b"x"), {"radzivon"})
 
 
+def _macho(uuid: bytes, extra: bytes = b"") -> bytes:
+    import struct
+    cmd = struct.pack("<II", 0x1b, 24) + uuid
+    return b"\xcf\xfa\xed\xfe" + struct.pack("<IIIIIII", 0x0100000c, 0, 6, 1, len(cmd), 0, 0) + cmd + extra
+
+
+class PythonOrgPaths(unittest.TestCase):
+    GOOD = b"\0" + check_bundle.PYORG_PATH + b"installer/variant/x.c\0"
+    SO = "Contents/Frameworks/python3__dot__14/lib-dynload/zlib.cpython-314-darwin.so"
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        d = self.home / "lib/python3.14/lib-dynload"
+        d.mkdir(parents=True)
+        self.uuid = bytes(range(16))
+        (d / "zlib.cpython-314-darwin.so").write_bytes(_macho(self.uuid, b"original"))
+        (self.home / "Python").write_bytes(_macho(self.uuid))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def names(self, rel, data):
+        return check_bundle.unknown_homes(rel, data, self.home)
+
+    def test_same_build_at_the_known_place_passes(self):
+        self.assertEqual(self.names(self.SO, _macho(self.uuid, self.GOOD + self.GOOD)), set())
+        self.assertEqual(self.names("Contents/Frameworks/Python.framework/Versions/3.14/Python", _macho(self.uuid, self.GOOD)), set())
+
+    def test_another_name_in_the_same_file_stops(self):
+        self.assertEqual(self.names(self.SO, _macho(self.uuid, self.GOOD + b"/Users/someone/x\0")), {"someone"})
+
+    def test_another_path_of_the_same_name_stops(self):
+        self.assertEqual(self.names(self.SO, _macho(self.uuid, b"\0/Users/nad/other/x.c\0")), {"nad"})
+        self.assertEqual(self.names(self.SO, _macho(self.uuid, self.GOOD + b"/Users/nad/other/x.c\0")), {"nad"})
+
+    def test_another_place_stops(self):
+        for rel in ("Contents/MacOS/engines/brush/zlib.cpython-314-darwin.so", "licenses/zlib.cpython-314-darwin.so",
+                    "_internal/zlib.cpython-314-darwin.so", "Contents/Frameworks/python3__dot__14/lib-dynload/sub/zlib.cpython-314-darwin.so"):
+            self.assertEqual(self.names(rel, _macho(self.uuid, self.GOOD)), {"nad"}, rel)
+
+    def test_another_build_stops(self):
+        self.assertEqual(self.names(self.SO, _macho(bytes(16), self.GOOD)), {"nad"})
+        self.assertEqual(self.names(self.SO, b"not a mach-o file" + self.GOOD), {"nad"})
+        self.assertEqual(self.names("Contents/Frameworks/python3__dot__14/lib-dynload/other.so", _macho(self.uuid, self.GOOD)), {"nad"})
+
+    def test_no_python_home_stops(self):
+        self.assertEqual(check_bundle.unknown_homes(self.SO, _macho(self.uuid, self.GOOD), None), {"nad"})
+
+    def test_only_an_app_folder_uses_this_rule(self):
+        root = Path(self.tmp.name) / "HSpatialStudio"
+        f = root / self.SO
+        f.parent.mkdir(parents=True)
+        f.write_bytes(_macho(self.uuid, self.GOOD))
+        self.assertEqual(len(check_bundle.check_release(root)), 1)
+        self.assertEqual(check_bundle.check_release(root, self.home), [])
+
+
 if __name__ == "__main__":
     unittest.main()

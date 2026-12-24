@@ -262,16 +262,94 @@ def foreign_ok(f: Path, data: bytes) -> set:
     return FOREIGN_BUILDERS.get((f.name.lower(), hashlib.sha256(data).hexdigest()), set()) | FOREIGN_IN_NOTICES.get(f.name.lower(), set())
 
 
-def check_release(root: Path) -> list:
+# The macOS app carries the Python runtime of the python.org installer as it is. Its files hold the build folder of that installer.
+# One such path is passed over only when all of this holds: the path starts with PYORG_PATH, the file sits at one of PYORG_PLACES in
+# the app, and the file is the same build (Mach-O UUID) as the file of that name in the Python installation used for this build.
+# Any other path in the same file still stops the check. A new Python version has another path and stops the check until this is updated.
+PYORG_PATH = b"/Users/nad/build_macos_installer-v3.14.11/"
+PYORG_PLACES = (re.compile(r"Contents/Frameworks/Python\.framework/Versions/3\.14/Python"),
+                re.compile(r"Contents/Frameworks/python3__dot__14/lib-dynload/[^/]+\.so"))
+
+
+def macho_uuids(data: bytes) -> set:
+    """LC_UUID of every architecture in a Mach-O file (thin or universal); empty when it is not one."""
+    import struct
+
+    def thin(d):
+        if len(d) < 32 or d[:4] != b"\xcf\xfa\xed\xfe":
+            return None
+        ncmds, off = struct.unpack_from("<I", d, 16)[0], 32
+        for _ in range(ncmds):
+            if off + 8 > len(d):
+                break
+            cmd, size = struct.unpack_from("<II", d, off)
+            if cmd == 0x1b and off + 24 <= len(d):
+                return d[off + 8:off + 24].hex()
+            if size < 8:
+                break
+            off += size
+        return None
+
+    out = set()
+    if data[:4] in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"):
+        wide = data[:4] == b"\xca\xfe\xba\xbf"
+        n = struct.unpack_from(">I", data, 4)[0]
+        for i in range(min(n, 16)):
+            if wide:
+                o, z = struct.unpack_from(">QQ", data, 8 + i * 32 + 8)
+            else:
+                o, z = struct.unpack_from(">II", data, 8 + i * 20 + 8)
+            u = thin(data[o:o + z])
+            if u:
+                out.add(u)
+    else:
+        u = thin(data)
+        if u:
+            out.add(u)
+    return out
+
+
+def pyorg_file(rel: str, data: bytes, py_home) -> bool:
+    """True when the file is at a known place of the app and is the same build as the file of that name in py_home."""
+    if not py_home or not any(r.fullmatch(rel) for r in PYORG_PLACES):
+        return False
+    ref = Path(py_home) / ("Python" if rel.endswith("/Python") else "lib/python3.14/lib-dynload/" + rel.rsplit("/", 1)[1])
+    if not ref.is_file():
+        return False
+    mine = macho_uuids(data)
+    return bool(mine) and mine <= macho_uuids(ref.read_bytes())
+
+
+def unknown_homes(rel: str, data: bytes, py_home=None, name: str = "") -> set:
+    """Names of home folders in the data that no rule accounts for."""
+    names, pyorg = set(), None
+    for m in HOME_RE.finditer(data):
+        if any(data[m.start() - u.find(b"/home/"):][:len(u)] == u for u in NOT_A_PATH if m.start() >= u.find(b"/home/")):
+            continue
+        n = m.group(1).decode().lower()
+        if n in KNOWN_BUILDERS:
+            continue
+        if data.startswith(PYORG_PATH, m.start()):
+            if pyorg is None:
+                pyorg = pyorg_file(rel, data, py_home)
+            if pyorg:
+                continue
+        names.add(n)
+    if names:
+        names -= foreign_ok(Path(name or rel), data)
+    return names
+
+
+def check_release(root: Path, py_home=None) -> list:
     """For a package that is going to be handed out: no path of a personal home folder, no engine marked as a test build."""
     bad = []
+    if py_home is None and root.suffix == ".app":
+        py_home = sys.base_prefix
     for f in sorted(root.rglob("*")):
         if not f.is_file() or f.is_symlink():
             continue
         data = f.read_bytes()
-        names = home_names(data) - KNOWN_BUILDERS
-        if names:
-            names -= foreign_ok(f, data)
+        names = unknown_homes(f.relative_to(root).as_posix(), data, py_home, f.name)
         if names:
             bad.append(f"home-folder path of an unknown build account ({len(names)} name(s)) in {f.relative_to(root)}")
         if f.name == "SOURCE.txt" and b"not a release" in data:
