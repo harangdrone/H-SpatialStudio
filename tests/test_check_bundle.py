@@ -12,15 +12,22 @@ class HomePaths(unittest.TestCase):
         self.assertEqual(check_bundle.home_names(b"lib.rs/home/builder1/.cargo"), {"builder1"})
         self.assertEqual(check_bundle.home_names(b"xC:\\Users\\Bob\\src"), {"bob"})
 
-    def test_web_address_is_not_a_path(self):
-        self.assertEqual(check_bundle.home_names(b"// https://www.1024cores.net/home/x/ and http://a.example/Users/y/z"), set())
+    def test_text_run_together_is_found(self):
+        self.assertEqual(check_bundle.home_names(b"already borrowed/Users/someone/.cargo/registry"), {"someone"})
 
-    def test_path_next_to_a_web_address_is_found(self):
-        self.assertEqual(check_bundle.home_names(b"https://a.example/doc /home/someone/x"), {"someone"})
+    def test_only_the_one_known_address_is_not_a_path(self):
+        self.assertEqual(check_bundle.home_names(b"// http://www.1024cores.net/home/lock-free-algorithms/queues"), set())
+        self.assertEqual(check_bundle.home_names(b"https://a.example/home/someone/x"), {"someone"})
+        self.assertEqual(check_bundle.home_names(b"1024cores.net/home/other/x"), {"other"})
 
-    def test_file_exception_is_only_for_that_file(self):
-        self.assertIn("benedikt", check_bundle.FOREIGN_BUILDERS["clrloader.dll"])
+    def test_file_exception_needs_name_and_content(self):
+        import hashlib
+        from pathlib import Path as P
+        key = next(k for k in check_bundle.FOREIGN_BUILDERS if k[0] == "clrloader.dll")
+        self.assertEqual(check_bundle.foreign_ok(P("ClrLoader.dll"), b"other content"), set())
         self.assertNotIn("benedikt", check_bundle.KNOWN_BUILDERS)
+        self.assertEqual(len(key[1]), len(hashlib.sha256(b"").hexdigest()))
+        self.assertEqual(check_bundle.foreign_ok(P("THIRD-PARTY-LICENSES.txt"), b"x"), {"radzivon"})
 
 
 if __name__ == "__main__":

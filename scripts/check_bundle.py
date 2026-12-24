@@ -227,24 +227,36 @@ def check_pyz(root: Path) -> list:
 # A home-folder path with any other name means a file was built on somebody's own machine.
 KNOWN_BUILDERS = {"runner", "runneradmin", "cloudtest", "sysadmin", "ronald", "barney", "user", "shared", "vsts", "vssadministrator", "buildbot"}
 HOME_RE = re.compile(rb"(?:/Users/|/home/|[A-Za-z]:[\\/]Users[\\/])([A-Za-z0-9_.-]{1,32})[\\/]")
-URL_RE = re.compile(rb"https?://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+")   # the /home/ inside a web address is not a folder
-# Paths of other people's build machines inside files we take as they are: only this file name with these names.
-# A new version with another name stops the check again.
+# The one web address in the engine notices whose path looks like a home folder (a comment in a source file, copied as it is).
+NOT_A_PATH = (b"1024cores.net/home/lock-free-algorithms",)
+# Paths of other people's build machines inside files we take as they are: only this file, with this content (sha256), and these names.
+# Another version of the file, or another name in it, stops the check again. The files are not changed.
 FOREIGN_BUILDERS = {
-    "clrloader.dll": {"benedikt"},                          # clr_loader 0.3.1: build path of the project's maintainer
-    "onnxruntime_providers_cuda.dll": {"scratch.jdemouth_sw", "scratch.svc_compute_arch", "scratch.nkorobov_sw", "tlwu"},   # onnxruntime-gpu 1.26.0: build paths of its makers
-    "third-party-licenses.txt": {"radzivon"},               # engine notices: a path in a source comment of the pxfm crate, copied as it is
+    # clr_loader 0.3.1: build path of the project's maintainer
+    ("clrloader.dll", "07f62bcb1b70320f221ffb2cfc5ce6133815195f3e7cdb8d833222506188c2ac"): {"benedikt"},
+    ("clrloader.dll", "3128381d133f4ff746add70100cfef713ce2d78f2b12c02ec24ec453c5dfab0d"): {"benedikt"},
+    # onnxruntime-gpu 1.26.0 (the wheel for Python 3.14): build paths of its makers
+    ("onnxruntime_providers_cuda.dll", "2903168e82973b59eae2d66d0c4ccd3b28dd079ccc1d568b936ecdb4031e1f45"):
+        {"scratch.jdemouth_sw", "scratch.svc_compute_arch", "scratch.nkorobov_sw", "tlwu"},
 }
+# The engine's list of notices quotes a source comment of the pxfm crate with its author's path, as it is. The list changes with every
+# engine build, so it is named without a hash.
+FOREIGN_IN_NOTICES = {"third-party-licenses.txt": {"radzivon"}}
 
 
 def home_names(data: bytes) -> set:
-    """Names of home folders in paths found in the data, lower case. Paths inside a web address do not count."""
-    urls = [m.span() for m in URL_RE.finditer(data)]
+    """Names of home folders in paths found in the data, lower case."""
     out = set()
     for m in HOME_RE.finditer(data):
-        if not any(a <= m.start() < b for a, b in urls):
-            out.add(m.group(1).decode().lower())
+        if any(data[m.start() - u.find(b"/home/"):][:len(u)] == u for u in NOT_A_PATH if m.start() >= u.find(b"/home/")):
+            continue
+        out.add(m.group(1).decode().lower())
     return out
+
+
+def foreign_ok(f: Path, data: bytes) -> set:
+    import hashlib
+    return FOREIGN_BUILDERS.get((f.name.lower(), hashlib.sha256(data).hexdigest()), set()) | FOREIGN_IN_NOTICES.get(f.name.lower(), set())
 
 
 def check_release(root: Path) -> list:
@@ -254,7 +266,9 @@ def check_release(root: Path) -> list:
         if not f.is_file() or f.is_symlink():
             continue
         data = f.read_bytes()
-        names = home_names(data) - KNOWN_BUILDERS - FOREIGN_BUILDERS.get(f.name.lower(), set())
+        names = home_names(data) - KNOWN_BUILDERS
+        if names:
+            names -= foreign_ok(f, data)
         if names:
             bad.append(f"home-folder path of an unknown build account ({len(names)} name(s)) in {f.relative_to(root)}")
         if f.name == "SOURCE.txt" and b"not a release" in data:

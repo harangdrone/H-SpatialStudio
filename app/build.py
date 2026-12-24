@@ -148,7 +148,7 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
 
 
 WEBVIEW2_VERSION = "1.0.3856.49"                        # app/license-texts/windows/ 의 WebView2 글이 맞는 DLL 버전
-MS_RUNTIME = ("The msvcp140*.dll, vcruntime140*.dll, vcomp140.dll, concrt140.dll and ucrtbase.dll files in this program are the Microsoft Visual C++ "
+MS_RUNTIME = ("The msvcp140*.dll, vcruntime140*.dll, vcomp140.dll and concrt140.dll files in this program are the Microsoft Visual C++ "
               "runtime, as they come with Python and the Python packages of this program, distributed under the Microsoft Visual Studio license "
               "terms for distributable code. These files are Microsoft software and are not covered by the open source licenses of this program. "
               "You may use and pass them on only unmodified and together with this program. You may not reverse engineer, decompile or disassemble "

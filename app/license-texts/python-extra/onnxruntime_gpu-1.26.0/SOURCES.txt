@@ -8,3 +8,8 @@ date-date.h.header.txt: https://github.com/HowardHinnant/date at v3.0.1 (commit 
 eigen-SpecialFunctionsImpl.h.notice.txt: https://github.com/eigen-mirror/eigen at commit 1d8b82b0740839c0de7f1242a3585e3390ff5f33,
     unsupported/Eigen/src/SpecialFunctions/SpecialFunctionsImpl.h
 The versions are those in cmake/deps.txt of that onnxruntime version.
+onnxruntime-cuda-source-notices.txt: comments at the top of the files under onnxruntime/contrib_ops/cuda and onnxruntime/core/providers/cuda
+    of https://github.com/microsoft/onnxruntime at v1.26.0 (commit 8c546c37b43caaca1fa25db430dab94b901cf277)
+Apache-2.0.txt: the text of the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0.txt)
+apex-LICENSE.txt: https://github.com/NVIDIA/apex LICENSE at commit dd26d1c2da71fe2b93242976c2e1c69b7e4dc991
+cutlass-LICENSE.txt: https://github.com/NVIDIA/cutlass LICENSE.txt at v4.4.2 (commit da5e086dab31d63815acafdac9a9c5893b1c69e2)
