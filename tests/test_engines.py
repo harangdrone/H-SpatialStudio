@@ -35,6 +35,17 @@ class Colmap(unittest.TestCase):
         with mock.patch.object(engines, "cpu_has_avx2", lambda: True):
             self.assertEqual(Path(engines.find_colmap()).stem, "colmap")
 
+    def test_falls_back_once_when_the_avx2_program_does_not_start(self):
+        import subprocess
+        avx2 = str(self.bin / ("colmap-avx2" + engines.EXE))
+        with mock.patch.object(subprocess, "run", lambda *a, **k: mock.Mock(returncode=0xC000001D)):
+            got, note = engines.colmap_that_starts(avx2)
+        self.assertEqual(Path(got).stem, "colmap")
+        self.assertIn("did not start", note)
+        with mock.patch.object(subprocess, "run", lambda *a, **k: mock.Mock(returncode=0)):
+            self.assertEqual(engines.colmap_that_starts(avx2), (avx2, ""))
+        self.assertEqual(engines.colmap_that_starts(str(self.bin / ("colmap" + engines.EXE)))[1], "")
+
     def test_other_systems_are_not_asked(self):
         if sys.platform != "win32":
             self.assertFalse(engines.cpu_has_avx2())

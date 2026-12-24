@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from engines import IS_WIN, app_dir, brush_flags, colmap_env, find_brush, find_colmap, gpu_memory_gb, gpu_total_gb, has_nvidia
+from engines import IS_WIN, app_dir, brush_flags, colmap_env, find_brush, find_colmap, gpu_memory_gb, gpu_total_gb, has_nvidia, colmap_that_starts
 
 HERE = Path(__file__).resolve().parent
 for cand in (HERE / "recon", HERE.parent / "recon"):
@@ -725,6 +725,9 @@ class Job:
             raise RuntimeError(tr("Brush 를 찾지 못했습니다 (engines/brush)", "Brush not found (engines/brush)"))
         env = colmap_env(colmap)
         self._gpu = False                               # COLMAP 은 CPU 로(우리 빌드에는 그래픽카드용 특징점 코드가 없음)
+        colmap, note = colmap_that_starts(colmap, env)
+        if note:
+            self.log("   " + note)
         self.log(f"   COLMAP: {Path(colmap).name}")
         P = self.preset
         img = self.work / "images"

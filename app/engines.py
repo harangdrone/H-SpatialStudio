@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -50,6 +51,22 @@ def find_colmap() -> str | None:
         ours.insert(0, e / "bin" / f"colmap-avx2{EXE}")
     other = [] if engine_assets()["colmap"] else [shutil.which("colmap")]     # 우리 빌드가 없는 운영체제에서만 깔려 있는 COLMAP 을 씀
     return _first([os.environ.get("HD_COLMAP"), *ours, *other])
+
+
+def colmap_that_starts(colmap: str, env: dict | None = None) -> tuple[str, str]:
+    """(쓸 프로그램, 알릴 글). AVX2 프로그램이 이 PC 에서 시작하지 못하면 한 번만 첫 프로그램으로 되돌림."""
+    p = Path(colmap)
+    if not p.stem.endswith("-avx2"):
+        return colmap, ""
+    plain = p.with_name(p.name.replace("-avx2", ""))
+    try:
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        code = subprocess.run([colmap, "help"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, timeout=60, creationflags=flags).returncode
+    except Exception as e:
+        code = repr(e)
+    if code == 0 or not plain.is_file():
+        return colmap, ""
+    return str(plain), f"{p.name} did not start ({code}) - using {plain.name}"
 
 
 def find_media() -> str | None:
