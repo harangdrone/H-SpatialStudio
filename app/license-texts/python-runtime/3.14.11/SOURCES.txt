@@ -1,0 +1,15 @@
+License texts for Python 3.14.11 and the libraries that come with it. common: both platforms; windows, macos: that installer only.
+
+common/python-3.14.11-license.rst: Doc/license.rst of the Python 3.14.11 source (https://www.python.org/ftp/python/3.14.11/Python-3.14.11.tgz,
+    sha256 f5ef0f2eee3292c1f4bc08318f5325fa1fbb050d1f1182ec44f261492281a1c4)
+common/cpython-3.14.11-file-notices.txt: comments with a notice in source files of that archive, and the license text of tomli
+common/expat-COPYING.txt: Modules/expat/COPYING of that archive (expat 2.11.0, built from the Python source)
+common/mpdecimal-LICENSE.txt: the libmpdec section of Doc/license.rst
+common/openssl-LICENSE.txt: https://github.com/openssl/openssl LICENSE.txt at openssl-3.5.10 (commit 938b2b47eb2a7c2d12fd0f23aa14b560249883ca)
+common/sqlite-LICENSE.md: https://github.com/sqlite/sqlite LICENSE.md at version-3.50.4 (commit 8ed5e7365e6f12f427910188bbf6b254daad2ef6)
+windows/libffi-LICENSE.txt: https://github.com/libffi/libffi LICENSE at v3.4.4 (commit f24180be1367f942824365b131ae894b9c769c7d)
+windows/bzip2-LICENSE.txt: https://sourceware.org/git/bzip2.git LICENSE at bzip2-1.0.8
+windows/xz-COPYING.txt: https://github.com/tukaani-project/xz COPYING at v5.2.5 (commit 2327a461e1afce862c22269b80d3517801103c1b)
+windows/zlib-ng-LICENSE.md: https://github.com/zlib-ng/zlib-ng LICENSE.md at 2.2.5 (commit 425439062b114a0f6cf625022c41d929c7e879f9)
+windows/zstd-LICENSE.txt: https://github.com/facebook/zstd LICENSE at v1.6.0 (commit 916e8e70b33317d469a41ee837e47317807815c8)
+The versions are those in PCbuild/get_externals.bat (Windows) and Mac/BuildScript/build-installer.py (macOS) of that archive.
