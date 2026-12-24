@@ -265,9 +265,8 @@ def captured_range(sc: dict):
     return iso_time(lo), iso_time(hi)
 
 
-def video_tracks(path: Path) -> list:
-    """영상 트랙 [{src, key, index, codec, w, h, duration, fps, rot}] — src 'av' = PyAV 가 풂(key = 스트림 번호),
-    'os' = 운영체제 해독기가 풂(H.265 — key = osmedia 트랙 번호), None = 이 컴퓨터에서 못 풂."""
+def _av_video_streams(path: Path) -> tuple:
+    """(영상 트랙 목록 — 파일에 든 순서, 운영체제 해독기에 물어야 하는가)"""
     import av
     out, need = [], False
     with av.open(str(path)) as c:
@@ -284,19 +283,55 @@ def video_tracks(path: Path) -> list:
             else:
                 t.update(src="av", key=st.index, codec=cc.name, w=cc.width, h=cc.height)
             out.append(t)
+    return out, need
+
+
+def pair_os_tracks(out: list, ost: list) -> list:
+    """파일의 영상 트랙마다 운영체제 probe 의 (트랙 번호, 정보) 또는 (None, None) — PyAV 가 못 푸는 트랙만 짝지음.
+    두 목록 모두 파일에 든 순서라 순서대로 짝지음 — 운영체제가 주는 트랙 id 는 파일의 번호와 다를 수 있음
+    (윈도는 소리 트랙이 든 파일에서 어긋남). 파일에는 PyAV 가 푸는 작은 미리보기 그림 트랙이 더 있을 수 있어,
+    못 푸는 트랙 수를 운영체제의 H.265 트랙 수(다르면 모든 트랙 수)와 견줌. 수가 안 맞을 때만 id 로 찾음."""
+    need = [i for i, t in enumerate(out) if t["src"] is None]
+    pairs = [(None, None)] * len(out)
+    hevc = [(k, o) for k, o in enumerate(ost) if o.get("codec") in osmedia.HEVC_FOURCC]
+    for cand in (hevc, list(enumerate(ost))):
+        if len(cand) == len(need):
+            for i, ko in zip(need, cand):
+                pairs[i] = ko
+            return pairs
+    by_id = {o.get("id"): (k, o) for k, o in enumerate(ost)}
+    for i in need:
+        pairs[i] = by_id.get(out[i]["id"], (None, None))
+    return pairs
+
+
+def video_tracks(path: Path) -> list:
+    """영상 트랙 [{src, key, index, codec, w, h, duration, fps, rot}] — src 'av' = PyAV 가 풂(key = 스트림 번호),
+    'os' = 운영체제 해독기가 풂(H.265 — key = osmedia 트랙 번호), None = 이 컴퓨터에서 못 풂(note = 알아낸 까닭)."""
+    out, need = _av_video_streams(path)
     if need:
+        note = None
         try:
             ost = osmedia.probe(path)
-        except osmedia.OSMediaError:
-            ost = []
-        by_id = {o.get("id"): (k, o) for k, o in enumerate(ost)}
-        for t in out:
-            k, o = by_id.get(t["id"], (None, None))
-            if t["src"] is None and o:
+        except osmedia.OSMediaError as e:
+            ost, note = [], f"hs-media: {e}"
+        pairs = pair_os_tracks(out, ost)
+        if not note and any(t["src"] is None and not o for t, (_, o) in zip(out, pairs)):
+            note = "video tracks: file " + ",".join(str(t["id"]) for t in out) + " · system " + ",".join(f"{o.get('id')}:{o.get('codec')}" for o in ost)
+        for t, (k, o) in zip(out, pairs):
+            if t["src"] is not None:
+                continue
+            if o:
                 t.update(codec="hevc" if o["codec"] in osmedia.HEVC_FOURCC else o["codec"], w=o["width"], h=o["height"], rot=o.get("rotation") or 0)
                 if o.get("decodable"):
                     t.update(src="os", key=k)
+            elif note:
+                t["note"] = note
     return out
+
+
+def _with_note(text: str, t: dict) -> str:
+    return f"{text} [{t['note']}]" if t.get("note") else text
 
 
 def video_info(path: Path, gps: bool = True, why: list | None = None):
@@ -309,7 +344,7 @@ def video_info(path: Path, gps: bool = True, why: list | None = None):
         return None
     if st["src"] is None:
         if why is not None:
-            why.append(osmedia.no_h265_for(st["w"], st["h"]) if st["codec"] in ("hevc", "?") else tr("이 PC에서 풀 수 없는 영상 형식입니다", "this video format cannot be decoded on this PC"))
+            why.append(_with_note(osmedia.no_h265_for(st["w"], st["h"]) if st["codec"] in ("hevc", "?") else tr("이 PC에서 풀 수 없는 영상 형식입니다", "this video format cannot be decoded on this PC"), st))
         return None
     w, h, dur, fps = st["w"], st["h"], st["duration"], st["fps"]
     info = dict(path=path, name=path.name, w=w, h=h, duration=dur, fps=fps, pano=is_pano_size(w, h), gps=None, vsrc=st["src"], vkey=st["key"], vrot=st["rot"])
@@ -933,7 +968,7 @@ def raw360_info(path: Path, gps: bool = True, why: list | None = None):
         return None
     if ts[0]["src"] is None:
         if why is not None:
-            why.append(osmedia.no_h265_for(ts[0]["w"], ts[0]["h"]))
+            why.append(_with_note(osmedia.no_h265_for(ts[0]["w"], ts[0]["h"]), ts[0]))
         return None
     w, h, dur, fps, src = ts[0]["w"], ts[0]["h"], ts[0]["duration"], ts[0]["fps"], ts[0]["src"]
     dual = [t["key"] for t in ts if t["w"] == w and t["h"] == h and t["src"] == src]
