@@ -146,6 +146,8 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
     python_licenses(home / "licenses" / "python")
     # COLMAP · PyAV 묶음(H-Spatial-Builds r1)에 딸린 추가 고지 — 그 릴리스의 ADDITIONAL-NOTICES.txt 와 같은 파일
     shutil.copy(HERE / "license-texts" / "builds" / "ADDITIONAL-NOTICES-r1.txt", home / "licenses" / "ADDITIONAL-NOTICES.txt")
+    # faiss(COLMAP 안)가 소스에서 이름을 든 프로젝트의 고지 — H-Spatial-Builds 의 licenses/faiss-adapted-code.txt 와 같은 파일
+    shutil.copy(HERE / "license-texts" / "builds" / "faiss-adapted-code.txt", home / "licenses" / "faiss-adapted-code.txt")
     if IS_WIN:
         windows_notices(app, home / "licenses")
     return app, home

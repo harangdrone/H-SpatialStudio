@@ -6,7 +6,7 @@ H-Spatial Studio 본체는 H-Spatial(하랑드론) 자체 코드이며 Apache Li
 
 | 이름 | 용도 | 라이선스 | 배포처 |
 |---|---|---|---|
-| COLMAP 4.2.1 — 하랑드론이 공개 소스에서 직접 빌드([H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | 사진 위치 계산 (SfM) | BSD-3-Clause. 화면(GUI) · OpenGL · CUDA · CGAL · LSD 없이 빌드, 고친 것은 빌드 파일뿐(패치 목록은 BUILD-INFO.txt). 함께 연결된 라이브러리는 각자의 라이선스 — 원문은 engines/colmap/licenses, 빌드 내용은 engines/colmap/BUILD-INFO.txt | https://github.com/colmap/colmap |
+| COLMAP 4.2.1 — 하랑드론이 공개 소스에서 직접 빌드([H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | 사진 위치 계산 (SfM) | BSD-3-Clause. 화면(GUI) · OpenGL · CUDA · CGAL · LSD 없이 빌드, 빌드 파일을 조금 고쳤고, 윈도에서는 맞추기 속도를 위해 COLMAP 소스도 조금 고침(패치 목록은 BUILD-INFO.txt, 패치는 같은 H-Spatial-Builds 릴리스의 소스 묶음에). 함께 연결된 라이브러리는 각자의 라이선스 — 원문은 engines/colmap/licenses, 빌드 내용은 engines/colmap/BUILD-INFO.txt | https://github.com/colmap/colmap |
 | hs-media (하랑드론, [H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds)) | H.265 영상 · HEIC 사진을 운영체제 해독기로 읽기 | Apache-2.0 | https://github.com/harangdrone/H-Spatial-Builds |
 | Brush — 하랑드론 포크 [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush) (공식 저장소 2026-11-22 커밋 d43bd1e 기반) | 3DGS 학습 | Apache-2.0. **하랑드론이 수정함**(릴리스 hs-v1.0.0-dev.5): 사진별 밝기·색 보정, 학습 고침·속도 개선, 최적화 메모리 줄이기, 그래픽 메모리 지키기, 이어서 학습할 수 있는 체크포인트, 학습이 멈추면 0 이 아닌 종료 코드 — 소스·변경 목록(CHANGES.md)·실행 파일은 포크 저장소에, 설치 폴더 engines/brush 에도 LICENSE · CHANGES.md · SOURCE.txt · THIRD-PARTY-LICENSES.txt(안에 든 Rust crate 의 라이선스 글) | https://github.com/ArthurBrussee/brush (원본) |
 

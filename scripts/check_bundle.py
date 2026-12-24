@@ -369,6 +369,10 @@ def check_notices(root: Path) -> list:
             seen[pattern] = any(f.is_file() and f.stat().st_size > 0 for f in home.glob(pattern))
         return seen[pattern]
 
+    for name in ("ADDITIONAL-NOTICES.txt", "faiss-adapted-code.txt"):       # notices that come with the COLMAP and PyAV packages
+        if not has("licenses/" + name):
+            bad.append(f"notice is missing: licenses/{name}")
+
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.is_symlink() or not is_native(p) or "engines" in p.relative_to(root).parts:
             continue
