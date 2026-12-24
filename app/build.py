@@ -264,6 +264,11 @@ def python_licenses(out: Path):
         mpl += [x for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
     (out / "MPL-2.0-SOURCES.txt").write_text("Packages, and parts of packages, under the Mozilla Public License 2.0, used unmodified. The source of the version in this program:\n"
                                              + "".join(f"  {x}\n" for x in sorted(mpl)), encoding="utf-8")
+    for f in sorted(out.rglob("*")):                       # 뽑아 둔 고지(파일 머리 · 주석)가 제목만 있고 비어 있으면 멈춤
+        if f.is_file() and f.name.endswith((".header.txt", ".notice.txt")):
+            body = [x for x in f.read_text(encoding="utf-8", errors="replace").splitlines()[1:] if x.strip()]
+            if len(body) < 2:
+                missing.append(f"빈 고지 {f.relative_to(out)}")
     if missing:
         raise SystemExit("라이선스 글이 없는 패키지: " + ", ".join(missing) + " — 글을 찾아 넣거나 빌드에서 빼세요")
     print(f"파이썬 패키지 라이선스: {n}개 패키지 → {out}")
