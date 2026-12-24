@@ -1,0 +1,4 @@
+The comment at the top of onnxruntime/core/providers/coreml/builders/impl/reduction_op_builder.cc:
+
+// Copyright (c) Shukant Pal.
+// Licensed under the MIT License.

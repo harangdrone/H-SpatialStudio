@@ -1,0 +1,10 @@
+Notices of code inside onnxruntime-gpu 1.26.0, taken unchanged from the sources named here:
+
+onnxruntime-*.txt: https://github.com/microsoft/onnxruntime at v1.26.0 (commit 8c546c37b43caaca1fa25db430dab94b901cf277), the named files
+nlohmann-json-to_chars.hpp.notice.txt, nlohmann-json-serializer.hpp.notice.txt: https://github.com/nlohmann/json at v3.11.3
+    (commit 9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03), include/nlohmann/detail/conversions/to_chars.hpp and detail/output/serializer.hpp
+re2-rune.cc.header.txt: https://github.com/google/re2 at 2024-07-02 (commit 6dcd83d60f7944926bfd308cc13979fc53dd69ca), util/rune.cc
+date-date.h.header.txt: https://github.com/HowardHinnant/date at v3.0.1 (commit 6e921e1b1d21e84a5c82416ba7ecd98e33a436d0), include/date/date.h
+eigen-SpecialFunctionsImpl.h.notice.txt: https://github.com/eigen-mirror/eigen at commit 1d8b82b0740839c0de7f1242a3585e3390ff5f33,
+    unsupported/Eigen/src/SpecialFunctions/SpecialFunctionsImpl.h
+The versions are those in cmake/deps.txt of that onnxruntime version.
