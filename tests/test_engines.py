@@ -129,5 +129,30 @@ class RunFallsBack(unittest.TestCase):
         self.assertFalse((Path(d.name) / "out2.txt").exists())
 
 
+
+@unittest.skipIf(sys.platform == "win32", "uses a shell script as a stand-in for the program")
+class MediaNote(unittest.TestCase):
+    def test_what_the_program_says_when_done_reaches_the_caller(self):
+        import struct
+        import osmedia
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        rec = Path(d.name) / "rec.bin"
+        rec.write_bytes(struct.pack("<dIIII", 0.5, 0, 2, 1, 1) + bytes([7, 9]))
+        exe = Path(d.name) / "hs-media"
+        exe.write_text(f"#!/bin/sh\necho 'track 0: Card A, Decoder B' >&2\ncat '{rec}'\n")
+        exe.chmod(0o755)
+        said, old_find, old_note = [], osmedia.find, osmedia.NOTE
+        self.addCleanup(lambda: (setattr(osmedia, "find", old_find), setattr(osmedia, "NOTE", old_note)))
+        osmedia.find = lambda: str(exe)
+        osmedia.NOTE = said.append
+        got = list(osmedia.frames("x.mp4", [0]))
+        self.assertEqual((got[0][0], got[0][1], got[0][2].tolist()), (0.5, 0, [[7, 9]]))
+        self.assertEqual(said, ["track 0: Card A, Decoder B"])
+        exe.write_text("#!/bin/sh\necho 'no decoder' >&2\nexit 2\n")
+        with self.assertRaises(osmedia.OSMediaError):
+            list(osmedia.frames("x.mp4", [0]))
+
+
 if __name__ == "__main__":
     unittest.main()

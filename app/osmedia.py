@@ -65,12 +65,15 @@ def find() -> str | None:
     return engines.find_media()
 
 
-def _start(args):
+NOTE = None        # 부르는 쪽이 함수를 넣어 두면, 프로그램이 일을 마치며 적은 글(어느 해독기 · 그래픽카드로 풀었는지)을 넘겨줌
+
+
+def _start(args, env=None):
     exe = find()
     if not exe:
         raise OSMediaError(tr("운영체제 해독기를 부르는 프로그램(hs-media)이 없습니다", "the helper program (hs-media) is missing"))
     flags = subprocess.CREATE_NO_WINDOW if sys.platform.startswith("win") else 0
-    return subprocess.Popen([exe, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=flags)
+    return subprocess.Popen([exe, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=flags, env=env)
 
 
 def _read(f, n: int) -> bytes:
@@ -97,8 +100,14 @@ def _records(p):
                 break
             a = np.frombuffer(b, np.uint8)
             yield t, track, a.reshape(hh, w) if c == 1 else a.reshape(hh, w, c)
+        said = (p.stderr.read() or b"").decode("utf-8", "replace").strip()[:300]
         if p.wait() != 0:
-            raise OSMediaError((p.stderr.read() or b"").decode("utf-8", "replace").strip()[:300] or "hs-media failed")
+            raise OSMediaError(said or "hs-media failed")
+        if said and NOTE:
+            try:
+                NOTE(said)
+            except Exception:  # noqa: BLE001
+                pass
     finally:
         if p.poll() is None:
             p.kill()
@@ -129,7 +138,16 @@ def frames(path, tracks, size=None, gray: bool = False, every: int = 1, times=No
             with os.fdopen(fd, "w") as f:
                 f.write("\n".join(f"{t:.6f}" for t in times))
             args.append("@" + tmp)
-        yield from _records(_start(args))
+        n = 0
+        try:
+            for rec in _records(_start(args)):
+                n += 1
+                yield rec
+        except OSMediaError:
+            # 윈도: 큰 영상은 그래픽카드 길을 먼저 씀. 그 길로 열렸지만 한 장도 못 읽고 멈추면 예전 방식으로 한 번 더
+            if n or not sys.platform.startswith("win") or os.environ.get("HS_MEDIA_DECODE"):
+                raise
+            yield from _records(_start(args, env={**os.environ, "HS_MEDIA_DECODE": "plain"}))
     finally:
         if tmp:
             try:

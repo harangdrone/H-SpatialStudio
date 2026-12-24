@@ -451,6 +451,14 @@ class Job:
 
     def _prepare(self, img: Path, P: dict):
         """입력 폴더의 사진·영상·360 을 work/images 아래 COLMAP 용 사진으로."""
+        import osmedia
+        told = set()
+
+        def note(text):                                 # 윈도: 영상을 어느 해독기 · 그래픽카드로 풀었는지 한 번씩 기록
+            if text not in told:
+                told.add(text)
+                self.log(tr("   영상 해독: ", "   Video decoding: ") + text.replace("\n", " / "))
+        osmedia.NOTE = note
         if img.exists():
             shutil.rmtree(img)
         masks = self.work / "masks"
