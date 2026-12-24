@@ -79,7 +79,8 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
            "--hidden-import", "extensions", "--hidden-import", "hd_net", "--hidden-import", "certifi", "--collect-data", "certifi",
            "--collect-submodules", "skimage.measure", "--collect-all", "fast_simplification", "--collect-all", "onnxruntime",
            "--exclude-module", "PyInstaller", "--exclude-module", "altgraph", "--exclude-module", "macholib", "--exclude-module", "pefile",
-           "--exclude-module", "win32ctypes", "--exclude-module", "webview.__pyinstaller", "--exclude-module", "scipy.odr", "--exclude-module", "curses", "--exclude-module", "_curses", "--exclude-module", "_curses_panel", "--exclude-module", "readline", "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
+           "--exclude-module", "win32ctypes", "--exclude-module", "setuptools", "--exclude-module", "pkg_resources", "--exclude-module", "_distutils_hack",
+           "--exclude-module", "webview.__pyinstaller", "--exclude-module", "scipy.odr", "--exclude-module", "curses", "--exclude-module", "_curses", "--exclude-module", "_curses_panel", "--exclude-module", "readline", "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "cv2",
            "--distpath", str(dist), "--workpath", str(build), "--specpath", str(build), str(HERE / "studio.py")]
     if IS_MAC:
         cmd += ["--osx-bundle-identifier", "com.hspatial.studio"]
@@ -132,6 +133,8 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
         raise SystemExit("이 PyAV 는 H-Spatial-Builds 빌드가 아닙니다 — app/requirements.txt 대로 다시 설치하세요")
     shutil.copytree(lic, home / "licenses" / "ffmpeg", dirs_exist_ok=True)
     python_licenses(home / "licenses" / "python")
+    # COLMAP · PyAV 묶음(H-Spatial-Builds r1)에 딸린 추가 고지 — 그 릴리스의 ADDITIONAL-NOTICES.txt 와 같은 파일
+    shutil.copy(HERE / "license-texts" / "builds" / "ADDITIONAL-NOTICES-r1.txt", home / "licenses" / "ADDITIONAL-NOTICES.txt")
     if IS_WIN:
         windows_notices(app, home / "licenses")
     return app, home
@@ -163,7 +166,8 @@ def windows_notices(app: Path, out: Path):
 
 
 # 빌드에만 쓰고 설치 파일에 들어가지 않는 것. PyInstaller 는 부트로더 · 실행 시 훅이 들어가므로 글을 넣음
-BUILD_ONLY = {"altgraph", "macholib", "pefile", "pywin32-ctypes", "pip", "wheel", "pyinstaller-hooks-contrib"}   # 앱에 파일이 없는 것
+NEEDS_EXTRA = {"scipy", "numpy", "pywebview", "fast-simplification"}      # 안에 다른 프로젝트 코드가 들어 있고 그 글이 휠에 없는 패키지
+BUILD_ONLY = {"altgraph", "macholib", "pefile", "pywin32-ctypes", "pip", "wheel", "pyinstaller-hooks-contrib", "setuptools"}   # 앱에 파일이 없는 것
 # 휠에 라이선스 글이 없는 패키지 가운데, 같은 프로젝트의 다른 패키지 글을 쓰는 것 — (이름, 버전) → 글이 든 패키지 이름.
 # 버전이 바뀌면 빌드가 멈춤: 새 버전의 휠 · 저장소를 다시 확인하고 고칠 것.
 SAME_PROJECT = {("pyobjc-core", "13.1"): "pyobjc-framework-Cocoa", ("pyobjc-framework-Security", "13.1"): "pyobjc-framework-Cocoa",
@@ -206,6 +210,18 @@ def python_licenses(out: Path):
             shutil.copy(src, dst / as_name)
         done[name] = dst
         n += 1
+    # 패키지 안에 든 다른 프로젝트 코드의 글 — 휠에는 없어 소스 묶음 · 저장소에서 받아 둔 것(app/license-texts/python-extra/<패키지>-<버전>/).
+    # NEEDS_EXTRA 의 패키지는 깔린 버전의 폴더가 없으면 멈춤(버전을 올리면 글을 다시 받아 확인해야 함).
+    norm = lambda x: x.lower().replace("_", "-")
+    for d in metadata.distributions():
+        name = d.metadata["Name"] or ""
+        if norm(name) not in NEEDS_EXTRA:
+            continue
+        extra = next((e for e in (HERE / "license-texts" / "python-extra").iterdir() if norm(e.name) == norm(f"{name}-{d.version}")), None)
+        if not extra or name not in done:
+            missing.append(f"{name} {d.version} 안에 든 코드의 글(app/license-texts/python-extra/{name}-{d.version}/)")
+            continue
+        shutil.copytree(extra, done[name] / "bundled", dirs_exist_ok=True)
     for name, d, dst in later:                             # 글이 들어 있지 않은 패키지 — 소스 · 저장소를 확인해 예외 목록에 올린 것(버전까지 같을 때)만
         kept = HERE / "license-texts" / "python" / f"{name}-{d.version}"
         same = done.get(SAME_PROJECT.get((name, d.version), ""))

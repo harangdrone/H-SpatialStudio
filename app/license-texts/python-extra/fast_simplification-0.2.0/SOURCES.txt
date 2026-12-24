@@ -1,0 +1,2 @@
+Simplify.h.header.txt: the comment at the top of fast_simplification/Simplify.h in fast_simplification 0.2.0 (PyPI wheel)
+Fast-Quadric-Mesh-Simplification-LICENSE.md: https://github.com/sp4cerat/Fast-Quadric-Mesh-Simplification LICENSE.md at commit 65df07dc54766e3ee480482f1c881a62767831cc

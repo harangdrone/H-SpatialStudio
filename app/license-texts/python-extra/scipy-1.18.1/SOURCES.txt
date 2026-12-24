@@ -1,0 +1,9 @@
+The license files of the libraries bundled in SciPy 1.18.1, as named in LICENSES_bundled.txt and
+subprojects/xsf/LICENSES_bundled.txt. Taken unchanged from the source distribution on PyPI, with their paths:
+  https://files.pythonhosted.org/packages/7e/74/66de6258867beb2ef08f35f9f2ac017a52cacd5081714d239ff1a442d458/scipy-1.18.1.tar.gz
+  sha256 52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307
+Files ending in .header.txt are the comment at the top of the source file of that name.
+L-BFGS-B: LICENSES_bundled.txt names scipy/optimize/__lbfgsb.c for the details; that file is not in the source
+distribution. The L-BFGS-B source in it (scipy/optimize/src/lbfgsb.c) names its authors (Ciyou Zhu, in collaboration
+with R. H. Byrd, P. Lu-Chen and J. Nocedal) and carries no license text of its own; LICENSES_bundled.txt states
+BSD-3-Clause for it.

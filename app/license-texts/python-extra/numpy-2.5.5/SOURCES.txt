@@ -1,0 +1,2 @@
+datetime.c.neri-schneider.txt: https://github.com/numpy/numpy numpy/_core/src/multiarray/datetime.c at v2.5.5 (commit afcbc6d21a88a7b59c5bfe115198e24ed51b3dae), the comment naming the adapted code
+eaf-LICENSES-MIT.txt: https://github.com/cassioneri/eaf LICENSES/MIT.txt at commit 84a9a9f6f55924f036fd2e4e051f607bbc004cf1

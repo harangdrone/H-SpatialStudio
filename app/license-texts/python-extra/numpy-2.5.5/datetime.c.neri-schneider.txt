@@ -1,0 +1,22 @@
+From numpy/_core/src/multiarray/datetime.c of NumPy 2.5.5:
+
+/*
+ * Fills in the year, month, day in 'dts' based on the days
+ * offset from 1970.
+ *
+ * Adapted from neri_schneider.hpp::to_date (MIT license) in:
+ * https://github.com/cassioneri/eaf
+ * SPDX-FileCopyrightText: 2022 Cassio Neri <cassio.neri@gmail.com>
+ * SPDX-FileCopyrightText: 2022 Lorenz Schneider <schneider@em-lyon.com>
+ *
+ * Algorithm: Neri C, Schneider L. "Euclidean Affine Functions and their
+ * Application to Calendar Algorithms." Software: Practice and Experience.
+ * 2023;53(4):937-970. doi:10.1002/spe.3172
+ *
+ * This is the same algorithm used by C++20 std::chrono
+ * (sys_days to year_month_day). See libstdc++:
+ * gcc/libstdc++-v3/include/std/chrono (year_month_day::_M_days_since_epoch)
+ *
+ * Falls back to the classical algorithm for dates beyond ~32K years
+ * before epoch or ~2.9M years after (effectively never reached in practice).
+ */

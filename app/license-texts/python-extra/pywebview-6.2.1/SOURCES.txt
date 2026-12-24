@@ -1,0 +1,3 @@
+NOTICES-bundled-js.txt: comments copied from webview/js/lib/dom_json.js and polyfill.js of pywebview 6.2.1 (PyPI wheel)
+domJSON-LICENSE.md: https://github.com/azaslavsky/domJSON LICENSE.md at commit 1ebdaf47e8229eac2ec2e7c98660fe724594afd0
+symbol-es6-LICENSE: https://github.com/rousan/symbol-es6 LICENSE at commit 0d33ba8a3830f5f97421f2963891421edf5f6332

@@ -175,11 +175,11 @@ BY_NAME = {  # native file (as base_name gives it) -> patterns, any one of which
 # Top-level Python modules that may be inside the executable (its PYZ archive), besides the standard library and the
 # program's own modules (the .py files next to this script's repository, in app/ and recon/).
 PYZ_OK = {"numpy", "scipy", "skimage", "PIL", "av", "onnxruntime", "webview", "fast_simplification", "flatbuffers", "packaging", "certifi", "bottle",
-          "proxy_tools", "typing_extensions", "setuptools", "pkg_resources", "_distutils_hack", "lazy_loader", "networkx", "tifffile", "imageio",
+          "proxy_tools", "typing_extensions", "lazy_loader", "networkx", "tifffile", "imageio",
           "google", "objc", "PyObjCTools", "Foundation", "AppKit", "CoreFoundation", "WebKit", "Quartz", "Security", "UniformTypeIdentifiers",
           "clr", "clr_loader", "pythonnet", "cffi", "pycparser", "win32", "win32com", "win32api", "win32con", "pywintypes", "pythoncom", "pywin32_system32",
           "_win32typing", "winerror", "hs_ext"}
-PYZ_NEVER = {"PyInstaller", "altgraph", "macholib", "pefile", "win32ctypes"}      # build tools under the GPL or only needed for building
+PYZ_NEVER = {"PyInstaller", "altgraph", "macholib", "pefile", "win32ctypes", "setuptools", "pkg_resources", "_distutils_hack"}      # build tools under the GPL or only needed for building
 
 
 def check_pyz(root: Path) -> list:
@@ -286,6 +286,8 @@ def main(argv):
             bad += check_pyz(root)
             bad += [f"build file in the package: {f.relative_to(root)}" for f in sorted(root.rglob("*"))
                     if f.is_file() and ("__pyinstaller" in f.parts or f.name.startswith(("hook-", "pyi_rth_", "rthook")) and f.suffix == ".py")]
+            bad += [f"setuptools in the package (it contains LGPL code): {d.relative_to(root)}" for d in sorted(root.rglob("*"))
+                    if d.name in ("setuptools", "pkg_resources", "_distutils_hack") or d.name.startswith("setuptools-") and d.suffix == ".dist-info"]
         if need_licenses:
             have = {f.name.lower() for f in (root / "licenses").glob("*")}
             bad += [f"license text is missing: licenses/{n}" for n in REQUIRED_COLMAP if n.lower() not in have]
