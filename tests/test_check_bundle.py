@@ -15,6 +15,16 @@ class HomePaths(unittest.TestCase):
     def test_text_run_together_is_found(self):
         self.assertEqual(check_bundle.home_names(b"already borrowed/Users/someone/.cargo/registry"), {"someone"})
 
+    def test_path_right_after_a_web_address_is_found(self):
+        self.assertEqual(check_bundle.home_names(b"see https://docs.rs/getrandom/Users/someone/.cargo/registry/"), {"someone"})
+
+    def test_extensions_package_stops_the_check(self):
+        import tempfile
+        from pathlib import Path as P
+        with tempfile.TemporaryDirectory() as d:
+            (P(d) / "onnxruntime_extensions").mkdir()
+            self.assertTrue(any("outside services" in x for x in check_bundle.check(P(d))))
+
     def test_only_the_one_known_address_is_not_a_path(self):
         self.assertEqual(check_bundle.home_names(b"// http://www.1024cores.net/home/lock-free-algorithms/queues"), set())
         self.assertEqual(check_bundle.home_names(b"https://a.example/home/someone/x"), {"someone"})

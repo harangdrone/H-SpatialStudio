@@ -107,6 +107,9 @@ def local_path_re():
 
 def check(root: Path, paths: bool = False) -> list:
     bad = []
+    # the package with the operators that call outside services must not be in the program
+    bad += [f"package that can call outside services: {p.relative_to(root)}" for p in sorted(root.rglob("*"))
+            if p.name.lower().startswith(("onnxruntime_extensions", "onnxruntime-extensions"))]
     if paths:
         lp = local_path_re()
         for p in sorted(root.rglob("*")):
