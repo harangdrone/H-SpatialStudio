@@ -136,6 +136,19 @@ def attach(win):
     return None
 
 
+def _source(win):
+    """윈도: WebView2 가 지금 띄우고 있는 주소(CoreWebView2.Source). 다른 운영체제 · 읽지 못하면 None."""
+    if sys.platform != "win32":
+        return None
+    try:
+        from System import Func, String
+        form = win.native
+        control = form.browser.webview
+        return str(form.Invoke(Func[String](lambda: str(control.CoreWebView2.Source))))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def selftest(win):
     """시험용(환경 변수 HD_GUARD_TEST=1 일 때만 부름): 이 창에서 바깥으로 가는 여러 길을 실제로 시도해, 창 주소가 그대로이고 막은 목록에
     쌓이는지 봄. 결과는 STATE["test"] — /api/window-guard 로 읽음. example.com 은 시험용으로 예약된 주소이고, 막히면 요청이 나가지 않음."""
@@ -162,14 +175,21 @@ def selftest(win):
         except Exception as e:  # noqa: BLE001
             out[name + "_error"] = str(e)[:120]
         time.sleep(1.5)
+        # 창이 그대로인지는 화면 안에서 읽은 주소와 WebView2 의 주소로 봄. pywebview 의 get_current_url 은 막힌 이동 뒤에
+        # 실제 화면과 다른 값을 줄 수 있어(창 요청을 load_url 로 바꾸며 적어 둔 값) 기록만 함
+        try:
+            href = str(win.evaluate_js("location.href"))
+        except Exception as e:  # noqa: BLE001
+            href = f"? {e}"
+        src = _source(win)
         try:
             url = str(win.get_current_url())
         except Exception as e:  # noqa: BLE001
             url = f"? {e}"
-        stayed = own(url) and not url.startswith("about:")
+        stayed = own(href) and not href.startswith("about:") and (src is None or (own(src) and not src.startswith("about:")))
         new = len(STATE["blocked"]) - n0
         good = stayed and new >= want
         ok = ok and good
-        out[name] = {"ok": good, "stayed": stayed, "blocked": new}
+        out[name] = {"ok": good, "stayed": stayed, "blocked": new, "href": href[:120], "source": (src or "")[:120], "url": url[:120]}
     out["pass"] = ok and bool(STATE["guard"])
     STATE["test"] = out

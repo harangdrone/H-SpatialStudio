@@ -87,6 +87,21 @@ jobs:
             grep -q "CPUExecutionProvider" selfcheck.json && grep -q "CUDAExecutionProvider" selfcheck.json
             ls $H/_internal/onnxruntime/capi/onnxruntime_providers_cuda.dll $H/_internal/onnxruntime/capi/onnxruntime_providers_shared.dll
           fi
+      - name: List of files and license texts
+        shell: bash
+        run: |
+          (cd dist/HSpatialStudio && find . -type f | sort) > dist/files.txt
+          (cd dist/HSpatialStudio && tar -cf ../licenses.tar licenses engines/*/licenses engines/brush/*.txt engines/brush/*.html 2>/dev/null || true)
+      - name: Draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="staging-${GITHUB_RUN_NUMBER}"
+          F=$(ls dist/HSpatialStudio-Setup-*.exe)
+          sha256sum "$F" > "$F.sha256"
+          gh release create "$TAG" --draft --title "Staging build $GITHUB_RUN_NUMBER ($GITHUB_SHA)" --notes "For testing only. Commit $GITHUB_SHA." --target "$GITHUB_SHA"
+          gh release upload "$TAG" "$F" "$F.sha256" dist/files.txt dist/licenses.tar
       - name: Window test
         if: runner.os == 'Windows'
         shell: bash
@@ -109,18 +124,3 @@ jobs:
           [ "$ok" = 1 ] || { echo "::error::no window test result"; exit 1; }
           python -c "import json;g=json.load(open('guard.json',encoding='utf-8'));print(g);assert g['attached'] and g['test']['pass'] and g['reputation']=='off'"
           taskkill //F //IM HSpatialStudio.exe || true
-      - name: List of files and license texts
-        shell: bash
-        run: |
-          (cd dist/HSpatialStudio && find . -type f | sort) > dist/files.txt
-          (cd dist/HSpatialStudio && tar -cf ../licenses.tar licenses engines/*/licenses engines/brush/*.txt engines/brush/*.html 2>/dev/null || true)
-      - name: Draft release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="staging-${GITHUB_RUN_NUMBER}"
-          F=$(ls dist/HSpatialStudio-Setup-*.exe)
-          sha256sum "$F" > "$F.sha256"
-          gh release create "$TAG" --draft --title "Staging build $GITHUB_RUN_NUMBER ($GITHUB_SHA)" --notes "For testing only. Commit $GITHUB_SHA." --target "$GITHUB_SHA"
-          gh release upload "$TAG" "$F" "$F.sha256" dist/files.txt dist/licenses.tar
