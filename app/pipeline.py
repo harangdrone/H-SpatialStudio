@@ -96,6 +96,7 @@ CHECKPOINT_EVERY = 2000
 # 코드 1 로 끝났어도 이 줄이 있으면 그래픽 장치가 멈춘 것(메모리 부족이 이 자리에서 드러나거나 GPU 시간 초과 — macOS 감시·윈도 TDR)
 # → 가우시안을 줄여 이어서 하면 풀림(엔진 문서 4-3)
 # macOS 가 '화면 반응을 방해한다'며 그래픽 작업을 끊은 것 — 메모리 부족이 아니라 다른 프로그램과 그래픽을 함께 쓸 때 남
+ILLEGAL_INSTRUCTION = {0xC000001D, 0xC000001D - (1 << 32)}   # 윈도: 이 CPU 에 없는 명령을 만나 프로그램이 죽은 종료 코드
 GPU_BUSY = re.compile(r"Impacting Interactivity", re.I)
 GPU_LOST = re.compile(r"Failed to read counts|device lost|DeviceLost|Impacting Interactivity", re.I)
 
@@ -388,6 +389,11 @@ class Job:
         self.last_code = code
         if self._cancel:
             raise Cancelled()
+        plain = Path(str(cmd[0])).with_name(Path(str(cmd[0])).name.replace("-avx2", ""))
+        if code in ILLEGAL_INSTRUCTION and "-avx2" in Path(str(cmd[0])).name and plain.is_file():
+            # AVX2 프로그램이 도중에 죽음 — 같은 단계를 첫 프로그램으로 한 번 다시(이미 맞춘 쌍은 건너뜀)
+            self.log(f"   {Path(str(cmd[0])).name} stopped on an instruction this CPU does not have - running {plain.name}")
+            return self.run([plain, *cmd[1:]], env=env, cwd=cwd, watch=watch)
         if code != 0:
             for t in tail[-12:]:
                 self.log("  " + t[-300:])
