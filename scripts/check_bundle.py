@@ -23,7 +23,7 @@ NATIVE = (".dylib", ".so", ".dll", ".pyd", ".exe")
 # Native library names (lower case, version numbers and hashes removed) that may be in a build.
 ALLOWED = {
     # program, Python, PyInstaller
-    "hspatialstudio", "python", "python3", "python312", "libpython3.12", "vcruntime140", "vcruntime140_1", "msvcp140", "msvcp140_1",
+    "hspatialstudio", "python", "python3", "python312", "libpython3.12", "python314", "libpython3.14", "libzstd", "vcruntime140", "vcruntime140_1", "msvcp140", "msvcp140_1",
     "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "vcruntime140_threads", "concrt140", "vcomp140", "ucrtbase", "libcrypto", "libssl", "libffi", "libsqlite3", "sqlite3", "liblzma", "libbz2", "libz",
     "libmpdec", "libncursesw", "libexpat", "tcl86t", "tk86t", "zlib1", "libintl",
     # FFmpeg (LGPL build, dynamically linked) for PyAV
@@ -155,7 +155,8 @@ BY_PACKAGE = {  # folder of a Python package -> distribution name(s)
 PILLOW = ["pillow", "Pillow"]
 BY_NAME = {  # native file (as base_name gives it) -> patterns, any one of which must match
     "hspatialstudio": ["licenses/python/pyinstaller-*/*"],
-    **{n: [PY + "LICENSE.txt"] for n in ("python", "python3", "python312", "libpython3.12")},
+    **{n: [PY + "LICENSE.txt"] for n in ("python", "python3", "python312", "libpython3.12", "python314", "libpython3.14")},
+    "libzstd": [PY + "zstd-*"], "_zstd": [PY + "zstd-*"],
     "libcrypto": [PY + "openssl-*"], "libssl": [PY + "openssl-*"], "_ssl": [PY + "openssl-*"], "_hashlib": [PY + "openssl-*"],
     "libffi": [PY + "libffi-*"], "_ctypes": [PY + "libffi-*"], "libsqlite3": [PY + "sqlite-*"], "sqlite3": [PY + "sqlite-*"], "_sqlite3": [PY + "sqlite-*"],
     "_lzma": [PY + "xz-*"], "_bz2": [PY + "bzip2-*"], "libmpdec": [PY + "mpdecimal-*"], "_decimal": [PY + "mpdecimal-*"],

@@ -12,4 +12,10 @@ windows/bzip2-LICENSE.txt: https://sourceware.org/git/bzip2.git LICENSE at bzip2
 windows/xz-COPYING.txt: https://github.com/tukaani-project/xz COPYING at v5.2.5 (commit 2327a461e1afce862c22269b80d3517801103c1b)
 windows/zlib-ng-LICENSE.md: https://github.com/zlib-ng/zlib-ng LICENSE.md at 2.2.5 (commit 425439062b114a0f6cf625022c41d929c7e879f9)
 windows/zstd-LICENSE.txt: https://github.com/facebook/zstd LICENSE at v1.6.0 (commit 916e8e70b33317d469a41ee837e47317807815c8)
+macos/xz-COPYING.txt: https://github.com/tukaani-project/xz COPYING at v5.2.3 (commit 3d566cd519017eee1a400e7961ff14058dfaf33c)
+macos/zstd-LICENSE.txt: https://github.com/facebook/zstd LICENSE at v1.6.0 (commit 916e8e70b33317d469a41ee837e47317807815c8)
+macos/libffi-LICENSE.txt: https://github.com/libffi/libffi LICENSE at v3.4.4 (commit f24180be1367f942824365b131ae894b9c769c7d)
+macos/zlib-LICENSE.txt: https://github.com/madler/zlib README (the part from 'Copyright notice:') at v1.2.12 (commit 21767c654d31d2dccdde4330529775c6c5fd5389)
+macos/bzip2-LICENSE.txt: https://sourceware.org/git/bzip2.git LICENSE at bzip2-1.0.8
+    (on macOS Python uses the system's libffi, zlib and bzip2; these texts are for the headers it was built with)
 The versions are those in PCbuild/get_externals.bat (Windows) and Mac/BuildScript/build-installer.py (macOS) of that archive.

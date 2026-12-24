@@ -80,7 +80,7 @@ scripts/build_mac.sh                  # build and test only → dist/local-mac/H
 scripts/build_mac.sh --upload v0.5.1  # build, test, then attach the DMG to that existing release
 ```
 
-- The script builds `git archive HEAD` (committed files only) in a new temporary folder, with a fresh virtual environment from python.org Python 3.12 and the package versions in `app/requirements-macos.lock` (`--update-lock` to refresh). It runs the same smoke test as Actions and stops if the app contains the local home folder path.
+- The script builds `git archive HEAD` (committed files only) in a new temporary folder, with a fresh virtual environment from python.org Python 3.14.11 and the package versions in `app/requirements-macos.lock` (`--update-lock` to refresh). It runs the same smoke test as Actions and stops if the app contains the local home folder path.
 
 ## License
 

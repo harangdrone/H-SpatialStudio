@@ -8,7 +8,7 @@
 #
 # Clean build:
 #   - builds from `git archive HEAD` in a new temporary folder, so uncommitted and local-only files never get in
-#   - new virtual environment from python.org Python 3.12 (not conda), packages pinned by app/requirements-macos.lock
+#   - new virtual environment from python.org Python 3.14.11 (not conda), packages pinned by app/requirements-macos.lock
 #   - minimal environment variables (no PYTHONPATH, conda or pyenv)
 #   - same steps as Actions: build.py --engines --installer (COLMAP + H-Spatial Brush release), then the same smoke test
 #   - fails if the app contains this computer's home folder path or user name
@@ -27,11 +27,11 @@ done
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LOCK="$REPO/app/requirements-macos.lock"
-PY="${HS_PYTHON:-/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12}"
+PY="${HS_PYTHON:-/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14}"
 
 [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] || { echo "needs an Apple silicon Mac" >&2; exit 1; }
-[ -x "$PY" ] || { echo "Python 3.12 from python.org not found at $PY (set HS_PYTHON)" >&2; exit 1; }
-"$PY" -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.version' || { echo "need Python 3.12" >&2; exit 1; }
+[ -x "$PY" ] || { echo "Python 3.14 from python.org not found at $PY (set HS_PYTHON)" >&2; exit 1; }
+"$PY" -c 'import sys; assert sys.version_info[:3] == (3, 14, 11), sys.version' || { echo "need Python 3.14.11" >&2; exit 1; }
 if [ -n "$UPLOAD_TAG" ]; then
   command -v gh >/dev/null || { echo "gh (GitHub CLI) is needed for --upload" >&2; exit 1; }
   gh release view "$UPLOAD_TAG" -R harangdrone/H-SpatialStudio >/dev/null || { echo "release $UPLOAD_TAG not found" >&2; exit 1; }
