@@ -78,10 +78,10 @@ def memory_gb() -> tuple[float, float]:
 
 # 특징점 뽑기(CPU SIFT)가 스레드 하나에 쓰는 메모리 어림. COLMAP 은 긴 변이 3200px 를 넘는 사진을 3200px 로 줄여 뽑으므로
 # '뽑을 때의 화소 수'에 비례: 4096x3072 → 3200x2400(7.7백만 화소)에서 윈도 2.6 GB · 맥 2.1 GB 를 쟀음(2026-12-24) → 백만 화소당 0.34,
-# 여유를 두어 0.36. 원본을 읽어 들이는 몫은 원본 백만 화소당 0.02.
+# 여유를 두어 0.36. 원본을 읽어 들이는 몫은 원본 백만 화소당 0.01 (스레드 1개로 잰 12.6 → 48.8백만 화소 차이는 0.1 GB, 줄 서 있는 원본 몇 장 몫을 더함).
 FEATURE_MAX_SIDE = 3200
 FEATURE_GB_PER_MEGAPIXEL = 0.36
-FEATURE_GB_PER_SOURCE_MEGAPIXEL = 0.02
+FEATURE_GB_PER_SOURCE_MEGAPIXEL = 0.01
 
 
 def feature_threads(megapixels: float, long_side: int = 0, cores: int | None = None, memory: tuple[float, float] | None = None) -> int:

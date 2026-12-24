@@ -141,10 +141,12 @@ def _source(win):
     if sys.platform != "win32":
         return None
     try:
-        from System import Func, String
+        from System import Action
         form = win.native
         control = form.browser.webview
-        return str(form.Invoke(Func[String](lambda: str(control.CoreWebView2.Source))))
+        got = []
+        form.Invoke(Action(lambda: got.append(str(control.CoreWebView2.Source))))     # 창의 스레드에서 읽음(검사를 붙일 때와 같은 방식)
+        return got[0] if got else None
     except Exception:  # noqa: BLE001
         return None
 
