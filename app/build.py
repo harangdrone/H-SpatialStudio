@@ -207,6 +207,8 @@ def python_licenses(out: Path):
             parts = f.parts
             if not parts or not parts[0].endswith((".dist-info", ".egg-info")):
                 continue
+            if "__pycache__" in parts or parts[-1].endswith((".pyc", ".pyo")):      # 설치할 때 생긴 컴파일 파일은 글이 아님
+                continue
             if LIC_NAME.match(parts[-1]) or "licenses" in parts[1:-1] or "license_files" in parts[1:-1]:
                 src = Path(d.locate_file(f))
                 if src.is_file():
