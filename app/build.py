@@ -115,10 +115,14 @@ def pyinstaller(dist: Path, build: Path, ext: Path | None = None):
     for d in [d for d in app.rglob("__pyinstaller") if d.is_dir()]:
         shutil.rmtree(d)
         print("빌드용 파일 뺌:", d.relative_to(app))
-    # pywebview 가 싣고 오는 다른 플랫폼 파일을 뺌: 맥에는 윈도 DLL 전부, 윈도에는 x64 가 아닌 것 · 안드로이드 파일
+    # pywebview 가 싣고 오는 다른 플랫폼 파일을 뺌: 맥에는 윈도 DLL 전부, 윈도에는 안드로이드 파일 · 옛 IE 창용 x86 파일.
+    # 윈도의 runtimes/win-arm64 · win-x64 · win-x86 은 셋 다 둠 — pywebview 가 창을 만들 때 세 폴더를 모두 찾고 하나라도 없으면 멈춤
     for lib in [d for d in app.rglob("webview/lib") if d.is_dir()]:
-        drop = list(lib.iterdir()) if not IS_WIN else (
-            [lib / "pywebview-android.jar", lib / "WebBrowserInterop.x86.dll", lib / "runtimes" / "win-arm64", lib / "runtimes" / "win-x86"])
+        drop = list(lib.iterdir()) if not IS_WIN else [lib / "pywebview-android.jar", lib / "WebBrowserInterop.x86.dll"]
+        if IS_WIN:
+            for r in ("win-arm64", "win-x64", "win-x86"):
+                if not (lib / "runtimes" / r).is_dir():
+                    raise SystemExit(f"pywebview 의 runtimes/{r} 폴더가 없습니다 — 창이 열리지 않습니다")
         for f in drop:
             if f.is_dir():
                 shutil.rmtree(f)
