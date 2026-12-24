@@ -48,7 +48,7 @@ PY_PACKAGES = {"lib-dynload", "numpy", "fast_simplification", "scipy", "skimage"
                "charset_normalizer", "yaml", "markupsafe", "certifi", "tifffile", "imageio", "lazy_loader", "networkx", "packaging",
                "bottle", "proxy_tools", "typing_extensions", "win32", "win32com", "pywin32_system32", "pythonwin", "pywintypes", "pythoncom"}
 PY_TOP = {"_cffi_backend", "pyexpat", "select", "unicodedata", "_ssl", "_hashlib", "_socket", "_ctypes", "_bz2", "_lzma", "_decimal", "_queue",
-          "_asyncio", "_overlapped", "_multiprocessing", "_elementtree", "_sqlite3", "_uuid", "_wmi", "_zoneinfo", "winsound", "_tkinter",
+          "_asyncio", "_zstd", "_overlapped", "_multiprocessing", "_elementtree", "_sqlite3", "_uuid", "_wmi", "_zoneinfo", "winsound", "_tkinter",
           "pywintypes312", "pythoncom312", "win32api", "win32event", "win32file", "win32gui", "win32con", "win32process", "win32pipe",
           "win32security", "win32trace", "win32ui", "win32clipboard", "win32pdh", "win32print", "win32service", "_win32sysloader", "win32crypt",
           "_cffi_backend", "mfc140u"}
@@ -157,6 +157,7 @@ BY_NAME = {  # native file (as base_name gives it) -> patterns, any one of which
     "hspatialstudio": ["licenses/python/pyinstaller-*/*"],
     **{n: [PY + "LICENSE.txt"] for n in ("python", "python3", "python312", "libpython3.12", "python314", "libpython3.14")},
     "libzstd": [PY + "zstd-*"], "_zstd": [PY + "zstd-*"],
+    "libz": ["licenses/ffmpeg/**/zlib/LICENSE"],                                      # zlib next to FFmpeg in the Windows PyAV wheel
     "libcrypto": [PY + "openssl-*"], "libssl": [PY + "openssl-*"], "_ssl": [PY + "openssl-*"], "_hashlib": [PY + "openssl-*"],
     "libffi": [PY + "libffi-*"], "_ctypes": [PY + "libffi-*"], "libsqlite3": [PY + "sqlite-*"], "sqlite3": [PY + "sqlite-*"], "_sqlite3": [PY + "sqlite-*"],
     "_lzma": [PY + "xz-*"], "_bz2": [PY + "bzip2-*"], "libmpdec": [PY + "mpdecimal-*"], "_decimal": [PY + "mpdecimal-*"],
@@ -225,7 +226,7 @@ def check_pyz(root: Path) -> list:
 # --release: account names of the machines that built the files we take as they are (Python, wheels, hosted CI runners).
 # A home-folder path with any other name means a file was built on somebody's own machine.
 KNOWN_BUILDERS = {"runner", "runneradmin", "cloudtest", "sysadmin", "ronald", "barney", "user", "shared", "vsts", "vssadministrator", "buildbot"}
-HOME_RE = re.compile(rb"(?:/Users/|/home/|[A-Za-z]:[\\/]Users[\\/])([A-Za-z0-9_.-]{1,32})[\\/]")
+HOME_RE = re.compile(rb"(?<![A-Za-z0-9.])(?:/Users/|/home/|[A-Za-z]:[\\/]Users[\\/])([A-Za-z0-9_.-]{1,32})[\\/]")
 
 
 def check_release(root: Path) -> list:
