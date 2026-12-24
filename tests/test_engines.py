@@ -51,6 +51,17 @@ class Colmap(unittest.TestCase):
             self.assertFalse(engines.cpu_has_avx2())
 
 
+class EngineAddresses(unittest.TestCase):
+    def test_each_platform_has_its_release(self):
+        w, m = engines.engine_assets("win-cuda"), engines.engine_assets("mac-arm64")
+        for k in ("colmap", "media"):
+            self.assertIn("/releases/download/r3/", w[k]["url"])
+            self.assertEqual(w[k]["tag"], "r3")
+            self.assertIn("/releases/download/r1/", m[k]["url"])
+            self.assertEqual(m[k]["tag"], "r1")
+            self.assertTrue(w[k]["sha256"].endswith(".zip.sha256") and m[k]["sha256"].endswith(".tar.xz.sha256"))
+
+
 class FeatureThreads(unittest.TestCase):
     def test_fits_the_memory(self):
         # 12.6-megapixel photos on a PC with 64 GB of which 45 GB are free: far fewer than its 32 threads

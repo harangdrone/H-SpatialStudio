@@ -210,7 +210,8 @@ def gpu_total_gb() -> float | None:
 # Brush: 하랑드론 포크(H-Spatial-Brush, Apache-2.0) 릴리스 —
 # upstream 고정 커밋 + 사진별 밝기·색 보정 + 3D 필터 중복 수정·화면 크기 분할 0.3(dev.2) + 큰 사진 노출 보정 장치 손실 수정(dev.3) + 메모리 지키기·체크포인트·이어서 학습(dev.4). 버전은 BRUSH_TAG 하나로 관리(포크 저장소 CHANGES.md 참고).
 COLMAP_TAG = "4.2.1"
-BUILDS_REPO, BUILDS_TAG = "harangdrone/H-Spatial-Builds", "r1"
+BUILDS_REPO = "harangdrone/H-Spatial-Builds"
+BUILDS_TAGS = {"x86_64-pc-windows-msvc": "r3", "aarch64-apple-darwin": "r1"}      # 대상마다 그 묶음이 올라가 있는 릴리스
 BRUSH_REPO, BRUSH_TAG = "harangdrone/H-Spatial-Brush", "hs-v1.0.0-dev.5"
 
 
@@ -231,14 +232,14 @@ def engine_assets(target: str | None = None):
     else:
         t = "x86_64-unknown-linux-gnu"
     ext = "zip" if win else "tar.xz"
-    ours = t in ("x86_64-pc-windows-msvc", "aarch64-apple-darwin")       # 우리 빌드가 있는 대상
+    ours = t in BUILDS_TAGS                                               # 우리 빌드가 있는 대상
     b = f"hs-brush-cli-{t}.{ext}"
     base = f"https://github.com/{BRUSH_REPO}/releases/download/{BRUSH_TAG}/{b}"
-    builds = f"https://github.com/{BUILDS_REPO}/releases/download/{BUILDS_TAG}/"
+    builds = f"https://github.com/{BUILDS_REPO}/releases/download/{BUILDS_TAGS.get(t)}/"
 
     def built(name, lic):
         f = f"{name}-{t}.{ext}"
-        return dict(url=builds + f, name=f, license=lic, sha256=builds + f + ".sha256", tag=BUILDS_TAG) if ours else None
+        return dict(url=builds + f, name=f, license=lic, sha256=builds + f + ".sha256", tag=BUILDS_TAGS[t]) if ours else None
     return {
         "colmap": built("hs-colmap", "BSD-3-Clause"),
         "media": built("hs-media", "Apache-2.0"),
