@@ -30,6 +30,8 @@ jobs:
           python-version: "3.14.11"
       - name: Install Python packages
         run: python -m pip install --upgrade pip -r app/requirements.txt pyinstaller==6.22.3
+      - name: Installed packages
+        run: python -m pip freeze --exclude pip
       - name: Unit tests
         env:
           PYTHONIOENCODING: utf-8
@@ -54,6 +56,12 @@ jobs:
           PYTHONIOENCODING: utf-8
           HD_RELEASE: "1"
         run: python build.py --engines --installer
+      - name: Standard library modules in the program
+        if: always()
+        shell: bash
+        run: |
+          T=$(find build -name 'PYZ-00.toc' | head -1)
+          [ -z "$T" ] || python -c "import re,sys;print('\n'.join(sorted({'PYZMOD '+m for m in re.findall(r\"\('([A-Za-z0-9_.]+)',\s*'[^']*[/\\\\][Ll]ib[/\\\\](?!site-packages)\", open(sys.argv[1],encoding='utf-8').read())})))" "$T"
       - name: Smoke test
         shell: bash
         run: |
