@@ -36,7 +36,7 @@ input[type=text]{flex:1;width:100%;min-width:0;background:var(--bg2);border:1px 
 input[type=text]:focus{outline:none;border-color:var(--acl)}input::placeholder{color:var(--t3)}
 select{background:var(--bg2);border:1px solid var(--line2);color:var(--t1);border-radius:8px;padding:7px 8px;font:inherit}select option{background:var(--bg1)}
 .hint{color:var(--t3);font-size:12px;line-height:1.5}
-.err{color:var(--danger)}
+.err{color:var(--danger)}.hint.warn{color:var(--t1);border-left:2px solid var(--danger);padding:4px 0 4px 10px;margin:8px 0}
 /* '?' — 누르면 그 자리에 짧은 설명 */
 .q{width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--t3);font-size:12px;font-weight:700}.q:hover,.q.on{background:var(--acs);color:var(--ac)}
 .help{margin:6px 0 4px;padding:10px 12px;border-radius:9px;background:var(--acs);color:var(--t2);font-size:12px;line-height:1.6;font-weight:400}.help b{color:var(--t1)}
@@ -141,6 +141,7 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
     <div class="now"><span id="stTitle"></span><em id="stPct"></em></div>
     <div class="bar"><i id="bar"></i></div>
     <div class="hint" id="stTime"></div>
+    <div class="hint warn" id="stNote" hidden></div>
     <div class="ask" id="askBox" role="alertdialog" aria-live="assertive" hidden></div>
     <div class="hint" id="stHelp" data-man="studio-troubleshoot" data-man-text="문제 해결 방법 보기" data-man-en="See how to fix problems" style="margin-top:6px" hidden></div>
     <ul class="steps" id="steps"></ul>
@@ -151,6 +152,7 @@ ol{margin:0;padding-left:18px;line-height:1.8;color:var(--t2)}
   <div class="scroll" id="vResult" hidden>
     <h2 id="rName" style="margin-bottom:4px;word-break:break-all"></h2>
     <div class="hint" id="rSub"></div>
+    <div class="hint warn" id="rNote" hidden></div>
     <div class="chips" id="rChips"></div>
     <div class="go">
       <button class="accent big" data-go="platform"><i data-i="upload"></i><span data-en="Upload to platform">플랫폼에 올리기</span></button>
@@ -357,6 +359,10 @@ addEventListener("message", (e) => { if (e.data && e.data.type === "hd-dragenter
 
 // ── 결과 카드 ──
 let cardKey = "", cardDir = "";
+function joinNoteText(k) {   // 360 과 드론이 높은 곳 장면으로만 이어졌을 때의 주의(막지 않음)
+  return k === "high" ? T("드론이 높이 올라간 뒤의 장면만 360 과 이어졌습니다. 360 쪽 크기와 자리가 틀릴 수 있으니 결과를 확인하세요. 드론이 땅에서 이륙하는 장면부터 넣으면 정확해집니다.", "Only drone views from high up joined the 360 capture. The size and position of the 360 part may be wrong — check the result. Include the drone's takeoff from the ground for an accurate join.")
+    : k === "unknown" ? T("360 과 이어 준 드론 장면의 높이를 알 수 없습니다. 드론이 땅에서 이륙하는 장면이 들어 있지 않으면 360 쪽 크기와 자리가 틀릴 수 있으니 결과를 확인하세요.", "The height of the drone views joined to the 360 capture is unknown. If the drone's takeoff from the ground is not included, the size and position of the 360 part may be wrong — check the result.") : "";
+}
 function showCard(r) {
   result = r;
   if (!r) return;
@@ -367,6 +373,7 @@ function showCard(r) {
   $("rName").textContent = r.name;
   $("rSub").textContent = [r.splats ? T(`가우시안 ${count(r.splats)} 개`, `${count(r.splats)} Gaussians`) : "", !r.studio ? "" : r.georef ? T("GPS 위치에 맞춤", "placed by GPS") : T("위치 정보 없음 (바닥만 수평)", "no position (levelled only)"),
     r.trainNote === "reduced" ? T("중간에 멈춰 가우시안 수를 줄여 이어서 학습했습니다", "training stopped midway and continued with fewer Gaussians") : r.trainNote === "resumed" ? T("중간에 멈춰 이어서 학습했습니다", "training stopped midway and was resumed") : ""].filter(Boolean).join(" · ");
+  $("rNote").hidden = !r.joinNote; $("rNote").textContent = joinNoteText(r.joinNote);
   $("rChips").innerHTML = ["3DGS", r.tiles && T("지도용", "Map tiles"), r.mesh && T("분석용 메시", "Analysis mesh"), r.segments && T("자동 분류", "Classified")].filter(Boolean).map(x => `<span class="chip">${x}</span>`).join("");
   $("rMesh").hidden = !r.mesh;
   const off = (k) => net.offline && !net.own.includes(k) && !net.own.includes("platform_url");
@@ -564,6 +571,7 @@ async function poll() {
       }
       if (q) $("stTitle").textContent = T("확인이 필요합니다", "Your answer is needed");
       const eta = run && !q && j.progress > 0.04 ? ` · ${T("약", "about")} ${fmt(j.elapsed * (1 - j.progress) / j.progress)}${T(" 남음", " left")}` : "";
+      $("stNote").hidden = !j.joinNote || j.state === "failed"; $("stNote").textContent = joinNoteText(j.joinNote);
       $("stHelp").hidden = j.state !== "failed";
       $("stTime").innerHTML = j.state === "failed" ? `<span class="err">${esc(j.error)}</span>` : j.elapsed ? `${fmt(j.elapsed)} ${T("지남", "elapsed")}${eta}` : "";
       document.querySelectorAll("#steps li").forEach(li => {

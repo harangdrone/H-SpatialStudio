@@ -93,6 +93,7 @@ def default_penalty_args(pano: bool, flags, extra=()) -> list[str]:
 
 NEW_ENGINE_FLAGS = ("checkpoint-every", "resume", "gpu-mem-budget")   # 하랑드론 엔진 hs-main 7c04804f 부터. 옛 엔진(dev.3·공식 Brush)엔 없음
 CHECKPOINT_EVERY = 2000
+HIGH_JOIN_M = 8.0              # 360 과 이어 준 드론 장면이 모두 이륙 지점 위 이 높이를 넘으면 주의(막지 않음)
 # 코드 1 로 끝났어도 이 줄이 있으면 그래픽 장치가 멈춘 것(메모리 부족이 이 자리에서 드러나거나 GPU 시간 초과 — macOS 감시·윈도 TDR)
 # → 가우시안을 줄여 이어서 하면 풀림(엔진 문서 4-3)
 # macOS 가 '화면 반응을 방해한다'며 그래픽 작업을 끊은 것 — 메모리 부족이 아니라 다른 프로그램과 그래픽을 함께 쓸 때 남
@@ -328,7 +329,7 @@ class Job:
         return dict(state=self.state, step=self.step, stepFrac=self.step_frac, done=self.done_steps, progress=self.progress(),
                     lines=lines, next=since + len(lines), error=self.error, result=self.result, timing=self.timing,
                     elapsed=((self.t1 or time.time()) - self.t0) if self.t0 else 0, preset=self.preset_key, name=self.name, mesh=self.mesh, segment=self.segment,
-                    photos=str(self.photos), inputs=[str(x) for x in self.inputs], out=str(self.out), question=self.question)
+                    photos=str(self.photos), inputs=[str(x) for x in self.inputs], out=str(self.out), question=self.question, joinNote=getattr(self, "join_note", None))
 
     def ask(self, qid: str, title: str, lines: list, choices: list) -> str:
         """화면에 묻고 답을 기다림(취소하면 Cancelled). choices = [(값, 단추 글)], 첫 번째가 '계속'.
@@ -448,7 +449,8 @@ class Job:
         finally:
             self.t1 = self.t1 or time.time()
             (self.out / "timing.json").write_text(json.dumps(dict(preset=self.preset_key, timing=self.timing, total=self.t1 - self.t0,
-                                                                  state=self.state, engine=self.hs_lines, train_note=getattr(self, "train_note", None)),
+                                                                  state=self.state, engine=self.hs_lines, train_note=getattr(self, "train_note", None),
+                                                                  join_note=getattr(self, "join_note", None)),
                                                              ensure_ascii=False, indent=1), encoding="utf-8")
 
     def _prepare(self, img: Path, P: dict):
@@ -516,6 +518,7 @@ class Job:
             done["w"] += w
             self.step_frac = min(0.99, done["w"] / work_total)
         lists = {"persp": [], "pano": [], "unfold": []}
+        rel_h = {}                                      # 영상 프레임 경로 → 이륙 지점 기준 높이(m, 기록에 있을 때)
         sources = {}                                    # 입력(사진 폴더 · 영상 파일) 이름 → 준비된 사진 경로 — 위치 계산 뒤 입력별로 셈
         gps_n = total = frames = 0
         if unfold:
@@ -592,6 +595,8 @@ class Job:
                     media.save_jpeg(media.resize_arr(arr, P["max_size"]), img / rel, exif=media.gps_exif(g))
                     lists["persp"].append(rel)
                     sources.setdefault(v["name"], []).append(rel)
+                    if g and g.get("rel") is not None:
+                        rel_h[rel] = float(g["rel"])
                     gps_n += 1 if g else 0
                     total += 1
                 frames += 1; n_v += 1
@@ -619,7 +624,7 @@ class Job:
                      f"   {total} images ready ({len(photos)} photos · {len(panos)} 360 photos · {len(videos)} videos), {gps_n} with GPS"))
         return dict(n=total, frames=frames, gps_n=gps_n, use_gps=use_gps, pose_gps=use_gps and not one_spot, pano=any_pano or bool(unfold),
                     video=bool(videos) or bool(unfold), lists=paths, exposure=exposure or bool(unfold),
-                    pano_params=splitter.camera_params() if splitter else None, fish=None, sources=sources,
+                    pano_params=splitter.camera_params() if splitter else None, fish=None, sources=sources, rel_h=rel_h,
                     unfold=dict(params=unfold["params"], paths=unfold["paths"]) if unfold else None)
 
     def _raw_unfold(self, raws: list, P: dict, img: Path, masks: Path):
@@ -804,6 +809,7 @@ class Job:
             self.log(tr(f"   약한 이음: 묶음 {a + 1} ↔ 묶음 {b + 1} — 함께 본 점 {n}개 (순간 {na} · {nb}곳)",
                         f"   Weak join: part {a + 1} ↔ part {b + 1} — {n} shared points ({na} and {nb} moments)"))
         if res["ok"]:
+            self._high_join(res, prep)
             return best, geo_gps
         parts = [", ".join(tr(f"{label} {n}곳", f"{label}: {n}") for label, n in g.items()) for g in res["groups"][:4]]
         self.log(tr(f"   결과가 한 덩어리로 단단히 이어지지 않았습니다 — 가장 큰 묶음 밖 {res['loose']}/{res['units']}곳",
@@ -836,6 +842,56 @@ class Job:
             geo_gps = False
             self.log(tr("   남은 사진에 GPS 가 거의 없어 지도 위치는 정하지 않습니다", "   Too few of the remaining images have GPS — no map position"))
         return out, geo_gps
+
+    def _high_join(self, res: dict, prep: dict):
+        """360 과 이어 준 드론 사진이 모두 높은 곳뿐인지. 높이 올라간 뒤의 장면만 이어지면 함께 본 점은 많아도 360 쪽 크기 · 자리가
+        틀릴 수 있음(시험: 4 m 부터는 맞고 9 m 부터는 20 m 어긋남 — 자료 하나로 정한 값이라 막지 않고 주의만).
+        self.join_note = "high" | "unknown" | None, 기록에 가장 낮은 높이 한 줄."""
+        from hd_align import read_gps
+        is360 = lambda u: u.startswith(("pano/", "fish/"))
+        near = {}                                          # 360 과 이어 준 그 밖의 사진 → 함께 본 점
+        for (a, b), n in res["shared"].items():
+            if is360(a) != is360(b):
+                o = b if is360(a) else a
+                near[o] = near.get(o, 0) + n
+        near = [u for u, n in near.items() if n >= 15]
+        if not near:
+            return
+        rel_h, hs, unknown = prep.get("rel_h") or {}, [], 0
+        for label, rels in (prep.get("sources") or {}).items():
+            own = [r for r in rels if r in near]
+            if not own:
+                continue
+            known = {r: rel_h[r] for r in rels if r in rel_h}
+            if any(known.values()):                        # 이륙 기준 높이가 기록된 영상(모두 0 이면 기록 없음)
+                hs += [known[r] for r in own if r in known]
+                continue
+            g = {}
+            for r in rels:                                 # 사진: DJI 는 이륙 기준 높이가 사진 안에 있음
+                try:
+                    v = read_gps(self.work / "images" / r)
+                except Exception:  # noqa: BLE001
+                    v = None
+                if v:
+                    g[r] = v
+            if not g:
+                continue                                   # 위치 기록이 없는 입력(땅에서 찍은 카메라) — 해당 없음
+            if all(v[3] == "relative" for v in g.values()):
+                hs += [g[r][2] for r in own if r in g]
+            elif max(v[2] for v in g.values()) - min(v[2] for v in g.values()) >= HIGH_JOIN_M:
+                unknown += 1                               # 높이를 오르내린 촬영인데 이륙 기준 높이를 모름
+        if hs:
+            low = min(hs)
+            self.log(tr(f"   360 과 이어 준 드론 장면의 가장 낮은 높이: 이륙 지점 위 {low:.1f} m",
+                        f"   Lowest drone view joined to the 360 capture: {low:.1f} m above takeoff"))
+            if low > HIGH_JOIN_M:
+                self.join_note = "high"
+                self.log(tr("   주의: 드론이 높이 올라간 뒤의 장면만 360 과 이어졌습니다. 360 쪽 크기와 자리가 틀릴 수 있으니 결과를 확인하세요. 드론이 땅에서 이륙하는 장면부터 넣으면 정확해집니다.",
+                            "   Note: only drone views from high up joined the 360 capture. The size and position of the 360 part may be wrong — check the result. Include the drone's takeoff from the ground for an accurate join."))
+        elif unknown:
+            self.join_note = "unknown"
+            self.log(tr("   주의: 360 과 이어 준 드론 장면의 높이를 알 수 없습니다. 드론이 땅에서 이륙하는 장면이 들어 있지 않으면 360 쪽 크기와 자리가 틀릴 수 있으니 결과를 확인하세요.",
+                        "   Note: the height of the drone views joined to the 360 capture is unknown. If the drone's takeoff from the ground is not included, the size and position of the 360 part may be wrong — check the result."))
 
     def _fish_rig(self, colmap, env, db: Path, img: Path, prep: dict, out: Path | None = None):
         """360 원본: 렌즈마다 따로 위치 계산 → 렌즈 보정값(초점·왜곡)과 두 렌즈 사이 회전을 구해 DB 에 넣고 리그(한 몸)로 묶음.

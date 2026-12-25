@@ -44,7 +44,8 @@ def point_ids(images_bin: Path) -> dict:
 
 def check(model: Path, db: Path, source_of=None) -> dict:
     """→ dict(ok, units, loose=가장 큰 묶음 밖 순간 수, groups=[묶음마다 {입력: 순간 수}](큰 것부터),
-              joins=[(묶음 a, 묶음 b, 함께 본 점, a 쪽 순간 수, b 쪽 순간 수)] 큰 묶음들 사이의 약한 이음)
+              joins=[(묶음 a, 묶음 b, 함께 본 점, a 쪽 순간 수, b 쪽 순간 수)] 큰 묶음들 사이의 약한 이음,
+              shared={(단위 a, 단위 b): 함께 본 점})
     source_of(단위 이름) = 그 사진의 입력 이름(없으면 맨 위 폴더)."""
     pts = point_ids(Path(model) / "images.bin")
     source_of = source_of or (lambda n: n.split("/")[0])
@@ -121,5 +122,6 @@ def check(model: Path, db: Path, source_of=None) -> dict:
             d[source_of(u)] = d.get(source_of(u), 0) + 1
         return d
 
-    return dict(ok=loose < floor, units=len(units), loose=loose, n_groups=len(order), main=set(comp[order[0]]) if order else set(),
+    shared = {(units[a], units[b]): n for (a, b), n in w.items()}
+    return dict(shared=shared, ok=loose < floor, units=len(units), loose=loose, n_groups=len(order), main=set(comp[order[0]]) if order else set(),
                 groups=[by_source(comp[r]) for r in order[:6]], joins=joins)

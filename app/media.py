@@ -593,7 +593,7 @@ def track_at(track, t: float):
     a, b = p[lo], p[hi]
     u = 0.0 if b["t"] == a["t"] else min(1.0, max(0.0, (t - a["t"]) / (b["t"] - a["t"])))
     L = lambda k: (a[k] + (b[k] - a[k]) * u) if a.get(k) is not None and b.get(k) is not None else (a.get(k) if a.get(k) is not None else b.get(k))
-    return dict(lat=L("lat"), lon=L("lon"), alt=L("abs") if a.get("abs") is not None else L("rel"))
+    return dict(lat=L("lat"), lon=L("lon"), alt=L("abs") if a.get("abs") is not None else L("rel"), rel=L("rel"))
 
 
 # ───────────────────────── 사진 저장 (EXIF GPS) ─────────────────────────
