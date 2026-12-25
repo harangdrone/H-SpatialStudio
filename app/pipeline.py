@@ -1140,6 +1140,16 @@ class Job:
         train_dir.mkdir()
         import os
         steps = int(os.environ.get("HD_STUDIO_STEPS") or P["steps"])   # 시험용으로 학습 횟수만 줄일 때
+        srcs = prep.get("sources") or {}
+        if (not os.environ.get("HD_STUDIO_STEPS") and len(srcs) > 1 and prep["lists"].get("persp")
+                and (prep["lists"].get("pano") or prep["lists"].get("unfold"))):
+            # 360 과 일반 사진 · 영상을 함께: 학습은 사진을 고르게 뽑으므로 장수가 적은 쪽(보통 드론)이 덜 학습됨 → 횟수를 늘림
+            # (360 1,200장 + 드론 254장, 7,000회: 드론 시점이 뿌옇게 남음 → 15,000회에서 걷힘). 기본값의 2배까지.
+            more = min(2 * steps, max(steps, 10 * prep["n"]))
+            if more > steps:
+                self.log(tr(f"   여러 촬영을 함께 넣어 학습을 더 합니다 ({steps:,} → {more:,}회)",
+                            f"   Several captures together — training for longer ({steps:,} → {more:,} steps)"))
+                steps = more
         t0w = {"t": time.time()}
         span = {"a": 0.0, "b": 1.0}                         # 나눠 학습할 때 이 칸이 차지하는 진행률 구간
 
