@@ -1076,12 +1076,11 @@ class Job:
             # 여기서는 GPS 사진의 90% 가 맞아야 함(맞추기 점검은 60%) — 입력 하나가 통째로 어긋난 채 지도에 올라가지 않게
             geo_gps = bool(res and res["ok"] and res["width"] >= 5 and res["kept"] >= 0.9 * res["n"])
             if res and geo_gps and up is not None:
-                # 넓게(높이까지) 퍼진 GPS 는 기울기 센서보다 수평을 더 단단히 정함 — GPS 로 맞추고 둘의 차이는 기록
+                # 수평은 기울기 센서로 두고(GPS 높이는 수 m 씩 흔들려 넓은 현장에서도 1~2° 기울 수 있음), 방향 · 크기 · 위치만 GPS 로. 둘의 차이는 기록
                 import numpy as np
                 ang = float(np.degrees(np.arccos(np.clip(float(np.dot(up / np.linalg.norm(up), res["up"])), -1, 1))))
-                self.log(tr(f"   기울기 센서와 GPS 의 위 방향 차이 {ang:.1f}° — GPS 로 맞춥니다", f"   'up' from the motion sensor and from GPS differ by {ang:.1f}° — using GPS")
+                self.log(tr(f"   기울기 센서와 GPS 의 위 방향 차이 {ang:.1f}°", f"   'up' from the motion sensor and from GPS differ by {ang:.1f}°")
                          + (tr(" (차이가 큽니다. 결과의 기울기를 확인해 주세요)", " (large difference — please check the tilt of the result)") if ang > 8 else ""))
-                up = None
             if res:
                 self.log(tr(f"   GPS 있는 사진 {res['n']}장과 어긋남 {res['median']:.1f} m", f"   {res['n']} images with GPS: error {res['median']:.1f} m")
                          + (tr(" — 지도 위치에 씁니다", " — used for the map position") if geo_gps
