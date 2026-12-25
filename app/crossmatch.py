@@ -15,9 +15,11 @@ from pathlib import Path
 MAX_ID = 2147483647
 ENDS = 8             # 입력마다 앞 · 뒤 끝에서 촘촘히 보는 순간 수
 ENOUGH = 8           # 끝끼리에서 이만큼(순간 쌍) 이어지면 고르게 뽑는 단계는 건너뜀
+MIN_LINK = 4         # 이어진 순간이 이보다 적은 입력 쌍은 잇지 않음(우연히 맞은 한두 쌍으로 틀리게 붙는 것을 막음)
 ANCHORS = 16          # 입력마다 처음에 뽑는 순간 수
 HIT = 15              # 이 수 이상 맞으면 '맞은 순간 쌍'
 REACH = 2             # 맞은 순간에서 앞뒤로 넓히는 폭
+DENSE_PAIRS = 9000   # 마지막 '더 촘촘히' 단계에서 입력 쌍 하나에 쓰는 사진 쌍 상한
 MAX_ROUNDS = 40
 MAX_PAIRS = 120_000   # 사진 쌍 상한(넘으면 멈춤)
 
@@ -61,13 +63,13 @@ def ends(n: int, k: int = ENDS) -> list:
 
 
 def first_round(groups: list, pick, only=None, skip=()) -> list:
-    """[(입력 a, 순간 i, 입력 b, 순간 j)] — 입력 쌍마다 pick(순간 수) 로 뽑은 순간끼리. only = 볼 입력 쌍, skip = 이미 맞춰 본 것."""
+    """[(입력 a, 순간 i, 입력 b, 순간 j)] — 입력 쌍마다 pick(a 의 순간들, b 의 순간들) 로 뽑은 순간끼리. only = 볼 입력 쌍, skip = 이미 맞춰 본 것."""
     out = []
     for a in range(len(groups)):
         for b in range(a + 1, len(groups)):
             if only is not None and (a, b) not in only:
                 continue
-            ia, ib = pick(len(groups[a][1])), pick(len(groups[b][1]))
+            ia, ib = pick(groups[a][1], groups[b][1])
             out += [(a, i, b, j) for i in ia for j in ib if (a, i, b, j) not in skip]
     return out
 
@@ -113,8 +115,8 @@ def best(groups: list, cell: tuple, ids: dict, rows: dict) -> int:
     return m
 
 
-def already(db: Path, groups: list) -> set:
-    """순서대로 맞춘 것만으로 이미 충분히 이어진 입력 쌍 {(a, b)} — 다시 찾지 않음(같은 곳을 이어서 찍은 영상 둘 등)."""
+def joined(db: Path, groups: list) -> tuple:
+    """DB 에 지금 든 짝으로 입력 쌍마다 이어진 순간 쌍 → ({(a, b): {(순간 i, 순간 j)}}, {사진 번호: 입력})."""
     ids, rows = inliers(db)
     at = {}
     for g, (_, ms) in enumerate(groups):
@@ -127,7 +129,35 @@ def already(db: Path, groups: list) -> set:
         if r >= HIT and p in at and q in at and at[p][0] != at[q][0]:
             x, y = sorted((at[p], at[q]))
             seen.setdefault((x[0], y[0]), set()).add((x[1], y[1]))
-    return {k for k, v in seen.items() if len(v) >= ENOUGH}
+    return seen, {k: v[0] for k, v in at.items()}
+
+
+def already(db: Path, groups: list) -> set:
+    """순서대로 맞춘 것만으로 이미 충분히 이어진 입력 쌍 {(a, b)} — 다시 찾지 않음(같은 곳을 이어서 찍은 영상 둘 등)."""
+    return {k for k, v in joined(db, groups)[0].items() if len(v) >= ENOUGH}
+
+
+def cut_weak(db: Path, groups: list) -> list:
+    """이어진 순간이 MIN_LINK 쌍에 못 미치는 입력 쌍은 그 사이의 짝을 모두 지움 → [(a, b, 순간 쌍 수)].
+    한두 쌍은 비슷하게 생긴 다른 곳끼리 우연히 맞은 것일 수 있고, 그것만으로 두 입력이 한 덩어리로 붙으면 자리가 통째로 틀림
+    (다른 곳에서 찍은 사진 113장 + 392장이 1쌍으로 붙었던 일). 안 이어진 채 두는 쪽이 틀리게 이어지는 것보다 나음."""
+    seen, owner = joined(db, groups)
+    weak = {k: len(v) for k, v in seen.items() if len(v) < MIN_LINK}
+    if not weak:
+        return []
+    con = sqlite3.connect(str(db))
+    try:
+        drop = []
+        for (pid,) in con.execute("SELECT pair_id FROM two_view_geometries"):
+            p, q = divmod(pid, MAX_ID)
+            if p in owner and q in owner and tuple(sorted((owner[p], owner[q]))) in weak:
+                drop.append((pid,))
+        con.executemany("DELETE FROM two_view_geometries WHERE pair_id = ?", drop)
+        con.executemany("DELETE FROM matches WHERE pair_id = ?", drop)
+        con.commit()
+    finally:
+        con.close()
+    return [(a, b, n) for (a, b), n in sorted(weak.items())]
 
 
 def link(db: Path, sources: dict, work: Path, match, cancelled=lambda: False, anchors: int = ANCHORS) -> dict | None:
@@ -139,7 +169,14 @@ def link(db: Path, sources: dict, work: Path, match, cancelled=lambda: False, an
     tried, hits_all, n_pairs = set(), [], 0
     # 같은 곳에서 시작해(또는 끝내) 따로 찍은 촬영이 흔함 → ① 앞 · 뒤 끝끼리 촘촘히 ② 거기서 충분히 못 이은 입력 쌍만 고르게 뽑아
     # ③ 그래도 하나도 못 찾은 쌍은 한 번 더 촘촘히. 단계마다 맞은 곳의 이웃으로 더 안 나올 때까지 넓힘.
-    steps = [lambda n: ends(n), lambda n: picks(n, anchors), lambda n: picks(n, 2 * anchors)]
+    def dense(ma, mb):
+        # 더 촘촘히(순간 수 2배까지) — 순간마다 사진이 여러 장(펼친 360)이면 쌍이 크게 늘어 사진 쌍 DENSE_PAIRS 안에서
+        per = max(len(ma[0]) * len(mb[0]), 1)
+        k = 2 * anchors
+        while k > anchors and len(picks(len(ma), k)) * len(picks(len(mb), k)) * per > DENSE_PAIRS:
+            k -= 2
+        return picks(len(ma), k), picks(len(mb), k)
+    steps = [lambda ma, mb: (ends(len(ma)), ends(len(mb))), lambda ma, mb: (picks(len(ma), anchors), picks(len(mb), anchors)), dense]
     every = {(a, b) for a in range(len(groups)) for b in range(a + 1, len(groups))} - already(db, groups)
     cells, rnd = [], 0
     while rnd < MAX_ROUNDS and not cancelled():
@@ -165,8 +202,9 @@ def link(db: Path, sources: dict, work: Path, match, cancelled=lambda: False, an
         hits = [c for c in cells if best(groups, c, ids, rows) >= HIT]
         hits_all += hits
         cells = around(groups, hits, tried)
+    cut = {(a, b) for a, b, _ in cut_weak(db, groups)}
     links = {}
-    for a, b in sorted(every):
-        h = [c for c in hits_all if c[0] == a and c[2] == b]
+    for a, b in sorted(every | cut):
+        h = [] if (a, b) in cut else [c for c in hits_all if c[0] == a and c[2] == b]
         links[(groups[a][0], groups[b][0])] = (len(h), len({c[1] for c in h}), len({c[3] for c in h}))
-    return dict(pairs=n_pairs, links=links)
+    return dict(pairs=n_pairs, links=links, cut=[(groups[a][0], groups[b][0]) for a, b in sorted(cut)])

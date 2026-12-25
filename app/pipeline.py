@@ -860,6 +860,7 @@ class Job:
                                   cancelled=lambda: self._cancel)
             for (la, lb), (n, na, nb) in (res or {}).get("links", {}).items():
                 self.log(tr(f"     {la} ↔ {lb}: 이어지는 순간 {n}쌍", f"     {la} ↔ {lb}: {n} joining moment pairs") if n
+                         else tr(f"     {la} ↔ {lb}: 맞은 곳이 너무 적어 잇지 않음", f"     {la} ↔ {lb}: too little in common — not joined") if (la, lb) in res.get("cut", ())
                          else tr(f"     {la} ↔ {lb}: 이어지는 곳을 찾지 못함", f"     {la} ↔ {lb}: nothing found that joins them"))
             if res:
                 self.log(tr(f"     사진 {res['pairs']}쌍을 맞춰 봄 ({time.time() - t0:.0f}초)", f"     {res['pairs']} image pairs tried ({time.time() - t0:.0f} s)"))
@@ -948,7 +949,8 @@ class Job:
         if not use_gps and prep.get("gps_n", 0) >= 10:
             # 입력 일부에만 GPS(예: 드론 + GPS 없는 360) — 맞추기에는 못 쓰지만, 한 덩어리로 이어졌으면 그 GPS 로 전체의 지도 위치 · 크기를 정함
             res = gps_check(best, img)
-            geo_gps = bool(res and res["ok"] and res["width"] >= 5)
+            # 여기서는 GPS 사진의 90% 가 맞아야 함(맞추기 점검은 60%) — 입력 하나가 통째로 어긋난 채 지도에 올라가지 않게
+            geo_gps = bool(res and res["ok"] and res["width"] >= 5 and res["kept"] >= 0.9 * res["n"])
             if res:
                 self.log(tr(f"   GPS 있는 사진 {res['n']}장과 어긋남 {res['median']:.1f} m", f"   {res['n']} images with GPS: error {res['median']:.1f} m")
                          + (tr(" — 지도 위치에 씁니다", " — used for the map position") if geo_gps

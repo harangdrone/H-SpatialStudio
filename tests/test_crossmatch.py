@@ -12,6 +12,7 @@ def make_db(path, names, pairs):
     con = sqlite3.connect(path)
     con.execute("CREATE TABLE IF NOT EXISTS images (image_id INTEGER PRIMARY KEY, name TEXT)")
     con.execute("CREATE TABLE IF NOT EXISTS two_view_geometries (pair_id INTEGER PRIMARY KEY, rows INTEGER)")
+    con.execute("CREATE TABLE IF NOT EXISTS matches (pair_id INTEGER PRIMARY KEY, rows INTEGER)")
     con.executemany("INSERT OR IGNORE INTO images VALUES (?, ?)", [(i + 1, n) for i, n in enumerate(names)])
     ids = {n: i + 1 for i, n in enumerate(names)}
     for (x, y), r in pairs.items():
@@ -69,6 +70,12 @@ class CrossMatch(unittest.TestCase):
         self.assertGreaterEqual(na, 7)
         self.assertLess(res["pairs"], 40 * 3 * 60 // 2)          # 모든 쌍의 절반보다 적게
         self.assertEqual(len(asked), len(set(asked)))            # 같은 쌍을 두 번 맞추지 않음
+
+    def test_a_stray_pair_does_not_join_two_inputs(self):
+        # 360 의 5 와 드론의 40 만 우연히 맞음(다른 곳) → 그 짝을 지워 둘이 붙지 않게
+        res, _ = self.run_link(lambda p, q: 40 if (p, q) == (5, 40) or (p, q) == (0, 0) else 0)
+        self.assertEqual(res["links"][("360.mp4", "drone.mp4")], (0, 0, 0))
+        self.assertEqual(res["cut"], [("360.mp4", "drone.mp4")])
 
     def test_nothing_in_common(self):
         res, asked = self.run_link(lambda p, q: 3)
