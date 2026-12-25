@@ -16,8 +16,8 @@ MIN_ROWS = 15        # 이보다 적게 맞은 짝은 안 봄
 STRONG = 100         # 두 순간이 같은 점을 이만큼 함께 보면 '단단히 이어짐'
 TOTAL = 200          # 두 묶음 사이: 함께 본 점이 모두 이만큼이고
 SPREAD = 3           # 양쪽에서 각각 이만큼의 순간이 걸쳐 있으면 이어진 것으로 (한두 장에만 매달린 이음은 크기를 못 정함)
-LOOSE_MIN = 3        # 가장 큰 묶음 밖의 순간이 이보다 적으면 문제 삼지 않음(홀로 떨어진 사진 한두 장)
-LOOSE_FRAC = 0.02
+LOOSE_MIN = 3        # 가장 큰 묶음 밖에 이만큼의 순간이 한 묶음으로 따로 있으면 '이어지지 않음' (그보다 작으면 홀로 떨어진 사진)
+LOOSE_FRAC = 0.05   # 홀로 떨어진 순간이 이만큼 아래면 정상(잘못 이어진 결과는 절반 가까이가 밖에 남음)
 
 
 def unit(name: str) -> str:
@@ -113,7 +113,7 @@ def check(model: Path, db: Path, source_of=None) -> dict:
     order = sorted(comp, key=lambda r: len(comp[r]), reverse=True)
     loose = len(units) - (len(comp[order[0]]) if order else 0)
     floor = max(LOOSE_MIN, LOOSE_FRAC * len(units))
-    big = {r: i for i, r in enumerate(order) if len(comp[r]) >= floor}
+    big = {r: i for i, r in enumerate(order) if len(comp[r]) >= LOOSE_MIN}
     joins = sorted((big[a], big[b], n, len(sa[(a, b)]), len(sb[(a, b)])) for (a, b), n in tot.items() if a in big and b in big)
 
     def by_source(us):
@@ -123,5 +123,6 @@ def check(model: Path, db: Path, source_of=None) -> dict:
         return d
 
     shared = {(units[a], units[b]): n for (a, b), n in w.items()}
-    return dict(shared=shared, ok=loose < floor, units=len(units), loose=loose, n_groups=len(order), main=set(comp[order[0]]) if order else set(),
+    second = len(comp[order[1]]) if len(order) > 1 else 0   # 따로 떨어진 두 번째 묶음(한두 장씩 홀로 떨어진 것과 구분)
+    return dict(shared=shared, ok=loose < floor and second < LOOSE_MIN, units=len(units), loose=loose, n_groups=len(order), main=set(comp[order[0]]) if order else set(),
                 groups=[by_source(comp[r]) for r in order[:6]], joins=joins)
