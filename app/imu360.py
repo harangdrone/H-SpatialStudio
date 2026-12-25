@@ -276,7 +276,7 @@ def up_from_imu(model_dir: Path, raw_paths: list, log=print):
     imgs = read_images(Path(model_dir) / "images.bin")
     per = {}
     for im in imgs:
-        m = re.match(r"fish/(?:f(\d+)/)?l0/.*_(\d+)\.jpg$", im["name"])
+        m = re.match(r"fish/(?:f(\d+)/)?l0/(?:v0/)?[^/]*_(\d+)\.jpg$", im["name"])
         if m:
             per.setdefault(int(m.group(1) or 0), []).append((int(m.group(2)) / 1000.0, qvec2rotmat(im["q"])))
     ups, weights = [], []

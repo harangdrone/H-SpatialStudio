@@ -262,11 +262,11 @@ def gps_check(model_dir: Path, photos: Path):
     spread = float(np.ptp(E[:, :2], axis=0).max())
     sv = np.linalg.svd(E - E.mean(0), compute_uv=False) / np.sqrt(len(E))
     width = float(2 * sv[1])                            # 한 줄로만 찍혔으면 작음(그 줄 둘레로 기울기를 정할 수 없음)
-    _, _, _, res, keep = robust_umeyama(np.array(cs), E)
+    _, Rg, _, res, keep = robust_umeyama(np.array(cs), E)
     med = float(np.median(res[keep]))
     # 통과 기준: 중앙값 ≤ max(2 m, 촬영 범위의 1%). 예전 기준 max(5 m, 3%)는 같은 360 자료에서 0.6 m 와 5.1 m 를 둘 다 통과시킴
     # (윈도 시험 2026-12-12). 사진 자료는 113장 0.8 m · 132장 0.2 m · 392장 2.3 m(범위 354 m → 기준 3.5 m) · 교량 0.1 m 로 그대로 통과.
-    return dict(median=med, kept=int(keep.sum()), n=len(rows), spread=spread, width=width,
+    return dict(median=med, kept=int(keep.sum()), n=len(rows), spread=spread, width=width, up=Rg.T @ np.array([0.0, 0.0, 1.0]),
                 ok=med <= max(2.0, 0.01 * spread) and keep.sum() >= 0.6 * len(rows))
 
 
@@ -479,12 +479,23 @@ class Job:
         if not (photos or panos or videos):
             raise RuntimeError(tr("사진이나 영상이 없습니다", "No photos or videos found"))
         raws = [v for v in videos if v.get("raw360")]
+        unfold = None
         if raws:
             others = len(photos) + len(panos) + len(videos) - len(raws)
-            if others:
-                self.log(tr(f"   360 원본 영상이 있어 이것만 씁니다 — 다른 사진·영상 {others}개는 건너뜀 (함께 쓰려면 카메라 앱에서 360 영상으로 내보내 주세요)",
-                             f"   Raw 360 videos found — using only these, {others} other photos/videos skipped (to combine them, export 360 video from the camera app)"))
-            return self._prepare_raw(img, masks, raws, P)
+            if not others:
+                return self._prepare_raw(img, masks, raws, P)
+            # 다른 사진 · 영상과 함께: 원본만으로 먼저 렌즈를 보정하고, 그 값으로 일반 사진 여러 방향으로 펼쳐 함께 씀
+            unfold = self._raw_unfold(raws, P, img, masks)
+            if unfold is None:
+                self.log(tr(f"   360 원본의 렌즈를 보정하지 못해 이것만 씁니다 — 다른 사진·영상 {others}개는 건너뜀",
+                             f"   Could not calibrate the raw 360 lenses — using only these, {others} other photos/videos skipped"))
+                if img.exists():
+                    shutil.rmtree(img)
+                if masks.exists():
+                    shutil.rmtree(masks)
+                img.mkdir(parents=True)
+                return self._prepare_raw(img, masks, raws, P)
+            videos = [v for v in videos if not v.get("raw360")]
         pano_vids = [v for v in videos if v["pano"]]
         any_pano = bool(panos or pano_vids)
         splitter = None
@@ -504,9 +515,13 @@ class Job:
         def tick(w):
             done["w"] += w
             self.step_frac = min(0.99, done["w"] / work_total)
-        lists = {"persp": [], "pano": []}
+        lists = {"persp": [], "pano": [], "unfold": []}
         sources = {}                                    # 입력(사진 폴더 · 영상 파일) 이름 → 준비된 사진 경로 — 위치 계산 뒤 입력별로 셈
         gps_n = total = frames = 0
+        if unfold:
+            lists["unfold"] = unfold["list"]
+            sources.update(unfold["sources"])
+            gps_n, total, frames = unfold["gps_n"], len(unfold["list"]), unfold["moments"]
         evs, spots = [], []
         # 일반 사진
         for p in photos:
@@ -586,8 +601,9 @@ class Job:
             done["w"] = base + v["duration"]
         if frames < 10:
             raise RuntimeError(tr(f"사진·프레임이 {frames}장뿐입니다 (10장 이상 필요)", f"Only {frames} photos/frames (at least 10 needed)"))
-        if splitter:
-            media.save_rig(splitter, self.work / "rig_config.json")
+        if splitter or unfold:
+            rigs = (splitter.rig_config() if splitter else []) + (unfold["rigs"] if unfold else [])
+            (self.work / "rig_config.json").write_text(json.dumps(rigs, indent=1), encoding="utf-8")
         paths = media.write_lists(img, lists, self.work)
         use_gps = gps_n >= 0.8 * total
         # 한자리에서 물건 하나를 돌며 찍은 사진(아이폰 등): GPS 가 모두 같은 점이라 이웃 고르기 · 위치 계산에 쓰면 사진이 빠짐
@@ -601,8 +617,93 @@ class Job:
             self.log(tr(f"   사진 노출 차이 {spread:.1f}스톱", f"   Exposure spread {spread:.1f} stops") + (tr(" — 사진별 밝기·색 보정을 켭니다", " — per-photo brightness/colour compensation on") if exposure else ""))
         self.log(tr(f"   준비된 사진 {total}장 (원본 사진 {len(photos)} · 360 사진 {len(panos)} · 영상 {len(videos)}), GPS 있는 사진 {gps_n}장",
                      f"   {total} images ready ({len(photos)} photos · {len(panos)} 360 photos · {len(videos)} videos), {gps_n} with GPS"))
-        return dict(n=total, frames=frames, gps_n=gps_n, use_gps=use_gps, pose_gps=use_gps and not one_spot, pano=any_pano, video=bool(videos), lists=paths, exposure=exposure,
-                    pano_params=splitter.camera_params() if splitter else None, fish=None, sources=sources)
+        return dict(n=total, frames=frames, gps_n=gps_n, use_gps=use_gps, pose_gps=use_gps and not one_spot, pano=any_pano or bool(unfold),
+                    video=bool(videos) or bool(unfold), lists=paths, exposure=exposure or bool(unfold),
+                    pano_params=splitter.camera_params() if splitter else None, fish=None, sources=sources,
+                    unfold=dict(params=unfold["params"], paths=unfold["paths"]) if unfold else None)
+
+    def _raw_unfold(self, raws: list, P: dict, img: Path, masks: Path):
+        """360 원본을 다른 입력과 함께 쓸 때: 원본만으로 렌즈 보정값과 두 렌즈 사이 회전을 구한 뒤(지금의 원본 전용 계산 그대로),
+        그 값으로 어안 사진을 일반 사진 여러 방향으로 펼쳐 img/fish/f<k>/l<렌즈>/v<방향>/ 에 둠 — 방향을 아는 한 몸(리그).
+        → dict(list, sources, rigs, params, gps_n, moments, paths) 또는 None(보정 실패)."""
+        import numpy as np
+        from PIL import Image
+        from hd_colmap import qvec2rotmat, read_images, rotmat2qvec
+        colmap = find_colmap()
+        env = colmap_env(colmap)
+        sub = self.work / "raw360"
+        if sub.exists():
+            shutil.rmtree(sub)
+        simg, smasks, sdb = sub / "images", sub / "masks", sub / "database.db"
+        simg.mkdir(parents=True)
+        self.log(tr("   360 원본을 다른 입력과 함께 씁니다 — 먼저 원본만으로 렌즈를 보정합니다", "   Raw 360 with other inputs — calibrating the lenses from the raw video first"))
+        rp = self._prepare_raw(simg, smasks, raws, P)
+        fp = rp["fish"]
+        try:
+            self.run([colmap, "feature_extractor", "--database_path", sdb, "--image_path", simg, "--image_list_path", rp["lists"]["fish"],
+                      "--ImageReader.single_camera_per_folder", "1", "--ImageReader.camera_model", "OPENCV_FISHEYE",
+                      "--ImageReader.camera_params", f"{fp['f0']:.3f},{fp['f0']:.3f},{fp['side'] / 2},{fp['side'] / 2},0,0,0,0",
+                      "--ImageReader.mask_path", smasks, "--FeatureExtraction.max_image_size", fish_feat_size(fp["side"]),
+                      "--FeatureExtraction.use_gpu", "0"], env=env)
+            self.run([colmap, "sequential_matcher", "--database_path", sdb, "--SequentialMatching.overlap", "20", "--FeatureMatching.use_gpu", "0"], env=env)
+            self._fish_cal = None
+            single = self._fish_rig(colmap, env, sdb, simg, rp, out=sub)
+        except RuntimeError as e:
+            self.log(tr(f"   렌즈 보정 실패 ({e})", f"   Lens calibration failed ({e})"))
+            return None
+        if single is not None or not self._fish_cal:
+            return None
+        models, rigs0 = self._fish_cal
+        side = int(P["pano"])
+        sp = fisheye.FishSplitter(side)
+        out_list, sources, rigs, gps_n, moments = [], {}, [], 0, 0
+        cam_of = {}
+        for j, m in models.items():
+            cams = fisheye.read_cameras(m / "cameras.bin")
+            for im in read_images(m / "images.bin"):
+                cam_of.setdefault("/".join(im["name"].split("/")[:3]), (im["cam"], cams[im["cam"]]))
+        for k, v in enumerate(raws):
+            X = qvec2rotmat(np.array(rigs0[k]["cameras"][1]["cam_from_rig_rotation"]))       # 렌즈1 ← 렌즈0
+            sens = []
+            for j in (0, 1):
+                for i, Rv in enumerate(sp.R):
+                    c = {"image_prefix": f"fish/f{k}/l{j}/v{i}/"}
+                    if j == 0 and i == 0:
+                        c["ref_sensor"] = True
+                    else:
+                        c["cam_from_rig_rotation"] = [float(x) for x in rotmat2qvec(Rv @ X if j else Rv)]
+                        c["cam_from_rig_translation"] = [0.0, 0.0, 0.0]
+                    sens.append(c)
+            rigs.append({"cameras": sens})
+            names = sorted(p.name for p in (simg / f"fish/f{k}/l0").glob("*.jpg") if not p.name.startswith("._") and (simg / f"fish/f{k}/l1" / p.name).exists())
+            for n_i, name in enumerate(names):
+                if self._cancel:
+                    raise Cancelled()
+                g = None
+                for j in (0, 1):
+                    src = simg / f"fish/f{k}/l{j}" / name
+                    key = f"fish/f{k}/l{j}"
+                    if key not in cam_of:
+                        return None
+                    with Image.open(src) as im:
+                        arr = np.asarray(im.convert("RGB"))
+                        ex = im.info.get("exif")
+                    for i, view, m, frac in sp.split(arr, cam_of[key][0], cam_of[key][1]):
+                        rel = f"fish/f{k}/l{j}/v{i}/{name}"
+                        (img / rel).parent.mkdir(parents=True, exist_ok=True)
+                        Image.fromarray(view).save(img / rel, quality=93, **({"exif": ex} if ex else {}))
+                        mp = masks / (rel + ".png")
+                        mp.parent.mkdir(parents=True, exist_ok=True)
+                        Image.fromarray(m).save(mp)
+                        out_list.append(rel)
+                        sources.setdefault(v["name"], []).append(rel)
+                        gps_n += 1 if ex and read_gps(img / rel) else 0
+                moments += 1
+                self.step_frac = min(0.99, (n_i + 1) / max(len(names), 1))
+        self.log(tr(f"   360 원본을 {2 * len(sp.R)}방향 {side}px 사진으로 펼쳤습니다 (순간 {moments}개 · 사진 {len(out_list)}장)",
+                    f"   Raw 360 split into {2 * len(sp.R)} views of {side}px ({moments} moments · {len(out_list)} images)"))
+        return dict(list=out_list, sources=sources, rigs=rigs, params=f"{sp.f:.6f},{side / 2:.6f},{side / 2:.6f}", gps_n=gps_n, moments=moments,
+                    paths=[str(v["path"]) for v in raws])
 
     def _prepare_raw(self, img: Path, masks: Path, raws: list, P: dict):
         """360 원본(.OSV · .insv): 구간마다 가장 선명한 순간의 렌즈 2개 어안 화면 → fish/f<k>/l<렌즈>/ + 렌즈 테두리 마스크."""
@@ -683,7 +784,7 @@ class Job:
                                              ("stop", tr("그만두기", "Stop"))]) != "continue":
             raise Cancelled()
 
-    def _fish_rig(self, colmap, env, db: Path, img: Path, prep: dict):
+    def _fish_rig(self, colmap, env, db: Path, img: Path, prep: dict, out: Path | None = None):
         """360 원본: 렌즈마다 따로 위치 계산 → 렌즈 보정값(초점·왜곡)과 두 렌즈 사이 회전을 구해 DB 에 넣고 리그(한 몸)로 묶음.
         두 렌즈는 서로 반대쪽을 봐 겹치는 곳이 거의 없으므로, 리그로 묶어야 한 모델로 이어짐.
         → None(묶음 성공, 이어서 두 렌즈를 함께 계산) 또는 한 렌즈 결과 폴더(묶지 못했을 때)."""
@@ -695,7 +796,7 @@ class Job:
             lst = prep["lists"].get(f"fish_l{j}")
             if not lst:
                 continue
-            sp = self.work / f"sparse_lens{j}"
+            sp = (out or self.work) / f"sparse_lens{j}"
             if sp.exists():
                 shutil.rmtree(sp)
             sp.mkdir(parents=True)
@@ -744,6 +845,9 @@ class Job:
             con.commit()
         finally:
             con.close()
+        self._fish_cal = (models, rigs)
+        if out is not None:                  # 보정값만 필요(다른 입력과 함께 — 펼친 사진으로 다시 계산)
+            return None
         (self.work / "rig_config.json").write_text(json.dumps(rigs, indent=1), encoding="utf-8")
         self.run([colmap, "rig_configurator", "--database_path", db, "--rig_config_path", self.work / "rig_config.json"], env=env)
         self.log(tr("   두 렌즈를 한 몸(리그)으로 묶어 다시 계산합니다", "   Joining the two lenses as one rig and solving again"))
@@ -816,7 +920,13 @@ class Job:
                       "--ImageReader.single_camera_per_folder", "1", "--ImageReader.camera_model", "SIMPLE_PINHOLE",
                       "--ImageReader.camera_params", prep["pano_params"], "--ImageReader.mask_path", self.work / "masks", *gpu],
                      env=env, watch=feat_watch)
-            # 12방향을 한 몸(리그)으로 — 방향끼리의 각도는 정확히 알고 있음
+        if prep["lists"].get("unfold"):   # 360 원본을 보정해 펼친 사진(다른 입력과 함께 쓸 때) — 화각을 아는 일반 사진
+            features([colmap, "feature_extractor", "--database_path", db, "--image_path", img, "--image_list_path", prep["lists"]["unfold"],
+                      "--ImageReader.single_camera_per_folder", "1", "--ImageReader.camera_model", "SIMPLE_PINHOLE",
+                      "--ImageReader.camera_params", prep["unfold"]["params"], "--ImageReader.mask_path", self.work / "masks", *gpu],
+                     env=env, watch=feat_watch)
+        if prep["lists"].get("pano") or prep["lists"].get("unfold"):
+            # 여러 방향을 한 몸(리그)으로 — 방향끼리의 각도는 정확히 알고 있음
             self.run([colmap, "rig_configurator", "--database_path", db, "--rig_config_path", self.work / "rig_config.json"], env=env)
         if prep["lists"].get("fish"):   # 360 원본 어안 — 렌즈마다 한 카메라(초점·왜곡은 위치 계산 때 보정), 특징점은 2048px(NVIDIA)·1600px(CPU, 맥 사진당 약 0.5초)로 줄여 찾음
             fp = prep["fish"]
@@ -945,25 +1055,33 @@ class Job:
             self.log(tr("   주의: 점검 기준을 통과한 결과가 없어 가장 나은 결과로 계속합니다 (결과가 기울거나 어긋날 수 있음)", "   Note: no result passed the checks — continuing with the best one (the result may be tilted or misplaced)"))
         self.log(tr(f"   {pick['reg']}/{n_img}장 위치 계산", f"   {pick['reg']}/{n_img} images posed") + (tr(f" (조각 {pick['n_models']}개 중 가장 큰 것 사용)", f" (largest of {pick['n_models']} pieces used)") if pick["n_models"] > 1 else ""))
         self._check_inputs(best, prep, pick, n_img)
+        up = None
+        raw_paths = (prep["fish"] or prep.get("unfold") or {}).get("paths")
+        if raw_paths:      # 360 원본: 렌즈 방향이 기종마다 달라(앞뒤·위아래) 사진만으로는 위를 모름 → 기울기 센서
+            try:
+                import imu360
+                up = imu360.up_from_imu(best, raw_paths, log=self.log)
+            except Exception as e:  # noqa: BLE001
+                self.log(tr(f"   기울기 센서를 읽지 못했습니다: {e}", f"   Could not read the motion sensor: {e}"))
+            if up is None:
+                self.log(tr("   주의: 기울기 센서로 위 방향을 정하지 못해 결과가 기울어 보일 수 있습니다", "   Note: could not find 'up' from the motion sensor — the result may look tilted"))
         geo_gps = use_gps
         if not use_gps and prep.get("gps_n", 0) >= 10:
             # 입력 일부에만 GPS(예: 드론 + GPS 없는 360) — 맞추기에는 못 쓰지만, 한 덩어리로 이어졌으면 그 GPS 로 전체의 지도 위치 · 크기를 정함
             res = gps_check(best, img)
             # 여기서는 GPS 사진의 90% 가 맞아야 함(맞추기 점검은 60%) — 입력 하나가 통째로 어긋난 채 지도에 올라가지 않게
             geo_gps = bool(res and res["ok"] and res["width"] >= 5 and res["kept"] >= 0.9 * res["n"])
+            if res and geo_gps and up is not None:
+                # 넓게(높이까지) 퍼진 GPS 는 기울기 센서보다 수평을 더 단단히 정함 — GPS 로 맞추고 둘의 차이는 기록
+                import numpy as np
+                ang = float(np.degrees(np.arccos(np.clip(float(np.dot(up / np.linalg.norm(up), res["up"])), -1, 1))))
+                self.log(tr(f"   기울기 센서와 GPS 의 위 방향 차이 {ang:.1f}° — GPS 로 맞춥니다", f"   'up' from the motion sensor and from GPS differ by {ang:.1f}° — using GPS")
+                         + (tr(" (차이가 큽니다. 결과의 기울기를 확인해 주세요)", " (large difference — please check the tilt of the result)") if ang > 8 else ""))
+                up = None
             if res:
                 self.log(tr(f"   GPS 있는 사진 {res['n']}장과 어긋남 {res['median']:.1f} m", f"   {res['n']} images with GPS: error {res['median']:.1f} m")
                          + (tr(" — 지도 위치에 씁니다", " — used for the map position") if geo_gps
                             else tr(" — 지도 위치에는 쓰지 않습니다(어긋남이 크거나 한 줄로만 찍힘)", " — not used for the map position (error too large, or taken along one line only)")))
-        up = None
-        if prep["fish"]:   # 360 원본: 렌즈 방향이 기종마다 달라(앞뒤·위아래) 사진만으로는 위를 모름 → 기울기 센서
-            try:
-                import imu360
-                up = imu360.up_from_imu(best, prep["fish"]["paths"], log=self.log)
-            except Exception as e:  # noqa: BLE001
-                self.log(tr(f"   기울기 센서를 읽지 못했습니다: {e}", f"   Could not read the motion sensor: {e}"))
-            if up is None:
-                self.log(tr("   주의: 기울기 센서로 위 방향을 정하지 못해 결과가 기울어 보일 수 있습니다", "   Note: could not find 'up' from the motion sensor — the result may look tilted"))
         import os
         # 점 다시 만들기: 정해진 위치로 점을 더 만듦(삼각측량 각도 문턱을 낮추고 두 장만 본 점도). 360 은 기본으로 켬 —
         # 윈도 시험(2026-12-12, 360 순간 250): 점 15만 → 32만, PSNR +0.13 dB · 하위 10% +0.53 dB, 가우시안 17% 적음.
@@ -1006,6 +1124,12 @@ class Job:
                 if f.name.startswith("._"):                # 외장 드라이브(exFAT)에서 macOS 가 만드는 짝 파일
                     continue
                 shutil.move(str(f), s0 / f.name)
+            if prep.get("unfold"):                         # 펼친 360 원본의 렌즈 밖 마스크를 학습에도
+                for mp in (self.work / "masks" / "fish").rglob("*.png"):
+                    rel = mp.relative_to(self.work / "masks")
+                    if not mp.name.startswith("._") and (ds / "images" / str(rel)[:-4]).exists():
+                        (ds / "masks" / rel).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(mp, ds / "masks" / rel)
         self.end("undistort")
 
         # 6 학습
