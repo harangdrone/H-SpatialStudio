@@ -86,5 +86,16 @@ class CrossMatch(unittest.TestCase):
         self.assertEqual(res["pairs"], len(cells) * 3)
 
 
+
+
+class JoinCheckUnit(unittest.TestCase):
+    def test_views_of_one_moment_are_one_unit(self):
+        import joincheck
+        self.assertEqual(joincheck.unit("pano/v3/a_000100.jpg"), joincheck.unit("pano/v7/a_000100.jpg"))
+        self.assertEqual(joincheck.unit("fish/f0/l0/v2/a_1.jpg"), joincheck.unit("fish/f0/l1/v5/a_1.jpg"))
+        self.assertNotEqual(joincheck.unit("pano/v3/a_000100.jpg"), joincheck.unit("pano/v3/a_000200.jpg"))
+        self.assertEqual(joincheck.unit("photo/DJI_0001.jpg"), "photo/DJI_0001.jpg")
+
+
 if __name__ == "__main__":
     unittest.main()

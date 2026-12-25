@@ -787,6 +787,56 @@ class Job:
                                              ("stop", tr("그만두기", "Stop"))]) != "continue":
             raise Cancelled()
 
+    def _check_join(self, colmap, env, db: Path, best: Path, prep: dict, geo_gps: bool):
+        """위치 계산 뒤: 결과가 정말 한 덩어리인지(joincheck). 한꺼번에 푸는 계산은 사진 몇 장으로만 이어진 두 부분의 크기를
+        못 정한 채 '모두 계산됨' 으로 끝날 수 있음(360 이 8배 크게 · 20배 작게 붙은 채 통과하던 것). 입력이 여럿이면 물어보고,
+        계속하면 가장 큰 묶음만 남김. 입력이 하나면 기록만 남김. → (쓸 모델 폴더, GPS 로 지도 위치를 정할지)"""
+        import joincheck
+        from hd_align import read_gps
+        srcs = prep.get("sources") or {}
+        label_of = {joincheck.unit(r): label for label, rels in srcs.items() for r in rels}
+        try:
+            res = joincheck.check(best, db, source_of=lambda u: label_of.get(u, u.split("/")[0]))
+        except Exception as e:  # noqa: BLE001 — 점검이 안 되면 예전처럼 계속
+            self.log(tr(f"   이음 점검을 하지 못했습니다 ({e})", f"   Could not check the joins ({e})"))
+            return best, geo_gps
+        for a, b, n, na, nb in res["joins"][:4]:
+            self.log(tr(f"   약한 이음: 묶음 {a + 1} ↔ 묶음 {b + 1} — 함께 본 점 {n}개 (순간 {na} · {nb}곳)",
+                        f"   Weak join: part {a + 1} ↔ part {b + 1} — {n} shared points ({na} and {nb} moments)"))
+        if res["ok"]:
+            return best, geo_gps
+        parts = [", ".join(tr(f"{label} {n}곳", f"{label}: {n}") for label, n in g.items()) for g in res["groups"][:4]]
+        self.log(tr(f"   결과가 한 덩어리로 단단히 이어지지 않았습니다 — 가장 큰 묶음 밖 {res['loose']}/{res['units']}곳",
+                    f"   The result is not firmly joined — {res['loose']} of {res['units']} moments are outside the largest part"))
+        for i, t in enumerate(parts):
+            self.log(tr(f"     묶음 {i + 1}: {t}", f"     Part {i + 1}: {t}"))
+        if len(srcs) < 2:
+            return best, geo_gps
+        lines = [tr(f"묶음 {i + 1}: {t}", f"Part {i + 1}: {t}") for i, t in enumerate(parts)]
+        lines += [tr("각 촬영의 시작과 끝을 같은 곳에서 겹쳐 찍으면 단단히 이어집니다.",
+                     "Overlap the start and the end of each capture at the same spot to join them firmly."),
+                  tr("계속하면 가장 큰 묶음(묶음 1)만으로 만듭니다.", "If you continue, only the largest part (part 1) is used.")]
+        if self.ask("join", tr("촬영들이 서로 충분히 이어지지 않아 크기와 자리를 믿을 수 없습니다",
+                       "The captures are not joined well enough to trust their size and position"), lines,
+                    [("continue", tr("가장 큰 묶음만으로 계속", "Continue with the largest part")), ("stop", tr("그만두기", "Stop"))]) != "continue":
+            raise Cancelled()
+        from hd_colmap import read_images
+        names = [im["name"] for im in read_images(best / "images.bin")]
+        drop = [n for n in names if joincheck.unit(n) not in res["main"]]
+        lst = self.work / "join_drop.txt"
+        lst.write_text("\n".join(drop) + "\n", encoding="utf-8")
+        out = self.work / "sparse_joined"
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir()
+        self.run([colmap, "image_deleter", "--input_path", best, "--output_path", out, "--image_names_path", lst], env=env)
+        kept = [n for n in names if joincheck.unit(n) in res["main"]]
+        self.log(tr(f"   가장 큰 묶음만 남김: 사진 {len(kept)}/{len(names)}장", f"   Kept the largest part: {len(kept)} of {len(names)} images"))
+        if geo_gps and sum(1 for n in kept if read_gps(self.work / "images" / n)) < 10:
+            geo_gps = False
+            self.log(tr("   남은 사진에 GPS 가 거의 없어 지도 위치는 정하지 않습니다", "   Too few of the remaining images have GPS — no map position"))
+        return out, geo_gps
+
     def _fish_rig(self, colmap, env, db: Path, img: Path, prep: dict, out: Path | None = None):
         """360 원본: 렌즈마다 따로 위치 계산 → 렌즈 보정값(초점·왜곡)과 두 렌즈 사이 회전을 구해 DB 에 넣고 리그(한 몸)로 묶음.
         두 렌즈는 서로 반대쪽을 봐 겹치는 곳이 거의 없으므로, 리그로 묶어야 한 모델로 이어짐.
@@ -1108,6 +1158,7 @@ class Job:
                     best = rt
             except RuntimeError as e:
                 self.log(tr(f"   점 다시 만들기 실패 ({e}) — 원래 점으로 계속", f"   Re-triangulation failed ({e}) — keeping the original points"))
+        best, geo_gps = self._check_join(colmap, env, db, best, prep, geo_gps)
         self.end("mapper")
 
         # 5 왜곡 보정
