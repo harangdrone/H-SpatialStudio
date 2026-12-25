@@ -260,11 +260,13 @@ def gps_check(model_dir: Path, photos: Path):
     M, o = ecef2enu_mat(lat0, lon0), geo2ecef(lat0, lon0, 0)
     E = np.array([M @ (geo2ecef(r[0], r[1], 0) - o) for r in rows]); E[:, 2] = [r[2] for r in rows]
     spread = float(np.ptp(E[:, :2], axis=0).max())
+    sv = np.linalg.svd(E - E.mean(0), compute_uv=False) / np.sqrt(len(E))
+    width = float(2 * sv[1])                            # 한 줄로만 찍혔으면 작음(그 줄 둘레로 기울기를 정할 수 없음)
     _, _, _, res, keep = robust_umeyama(np.array(cs), E)
     med = float(np.median(res[keep]))
     # 통과 기준: 중앙값 ≤ max(2 m, 촬영 범위의 1%). 예전 기준 max(5 m, 3%)는 같은 360 자료에서 0.6 m 와 5.1 m 를 둘 다 통과시킴
     # (윈도 시험 2026-12-12). 사진 자료는 113장 0.8 m · 132장 0.2 m · 392장 2.3 m(범위 354 m → 기준 3.5 m) · 교량 0.1 m 로 그대로 통과.
-    return dict(median=med, kept=int(keep.sum()), n=len(rows), spread=spread,
+    return dict(median=med, kept=int(keep.sum()), n=len(rows), spread=spread, width=width,
                 ok=med <= max(2.0, 0.01 * spread) and keep.sum() >= 0.6 * len(rows))
 
 
@@ -599,7 +601,7 @@ class Job:
             self.log(tr(f"   사진 노출 차이 {spread:.1f}스톱", f"   Exposure spread {spread:.1f} stops") + (tr(" — 사진별 밝기·색 보정을 켭니다", " — per-photo brightness/colour compensation on") if exposure else ""))
         self.log(tr(f"   준비된 사진 {total}장 (원본 사진 {len(photos)} · 360 사진 {len(panos)} · 영상 {len(videos)}), GPS 있는 사진 {gps_n}장",
                      f"   {total} images ready ({len(photos)} photos · {len(panos)} 360 photos · {len(videos)} videos), {gps_n} with GPS"))
-        return dict(n=total, frames=frames, use_gps=use_gps, pose_gps=use_gps and not one_spot, pano=any_pano, video=bool(videos), lists=paths, exposure=exposure,
+        return dict(n=total, frames=frames, gps_n=gps_n, use_gps=use_gps, pose_gps=use_gps and not one_spot, pano=any_pano, video=bool(videos), lists=paths, exposure=exposure,
                     pano_params=splitter.camera_params() if splitter else None, fish=None, sources=sources)
 
     def _prepare_raw(self, img: Path, masks: Path, raws: list, P: dict):
@@ -942,6 +944,15 @@ class Job:
             self.log(tr("   주의: 점검 기준을 통과한 결과가 없어 가장 나은 결과로 계속합니다 (결과가 기울거나 어긋날 수 있음)", "   Note: no result passed the checks — continuing with the best one (the result may be tilted or misplaced)"))
         self.log(tr(f"   {pick['reg']}/{n_img}장 위치 계산", f"   {pick['reg']}/{n_img} images posed") + (tr(f" (조각 {pick['n_models']}개 중 가장 큰 것 사용)", f" (largest of {pick['n_models']} pieces used)") if pick["n_models"] > 1 else ""))
         self._check_inputs(best, prep, pick, n_img)
+        geo_gps = use_gps
+        if not use_gps and prep.get("gps_n", 0) >= 10:
+            # 입력 일부에만 GPS(예: 드론 + GPS 없는 360) — 맞추기에는 못 쓰지만, 한 덩어리로 이어졌으면 그 GPS 로 전체의 지도 위치 · 크기를 정함
+            res = gps_check(best, img)
+            geo_gps = bool(res and res["ok"] and res["width"] >= 5)
+            if res:
+                self.log(tr(f"   GPS 있는 사진 {res['n']}장과 어긋남 {res['median']:.1f} m", f"   {res['n']} images with GPS: error {res['median']:.1f} m")
+                         + (tr(" — 지도 위치에 씁니다", " — used for the map position") if geo_gps
+                            else tr(" — 지도 위치에는 쓰지 않습니다(어긋남이 크거나 한 줄로만 찍힘)", " — not used for the map position (error too large, or taken along one line only)")))
         up = None
         if prep["fish"]:   # 360 원본: 렌즈 방향이 기종마다 달라(앞뒤·위아래) 사진만으로는 위를 모름 → 기울기 센서
             try:
@@ -1211,7 +1222,7 @@ class Job:
 
         # 7 마무리
         self.begin("finish")
-        j, info = finish(s0, final, self.out, img if use_gps else None, self.name, log=lambda m: self.log("   " + m), up=up,
+        j, info = finish(s0, final, self.out, img if geo_gps else None, self.name, log=lambda m: self.log("   " + m), up=up,
                          captured=getattr(self, "captured", None))
         self.result = dict(model=str(self.out / "model.ply"), tiles=str(self.out / "tiles") if info else None,
                            rad=str(self.out / "model.rad") if (self.out / "model.rad").exists() else None,
