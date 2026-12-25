@@ -886,9 +886,13 @@ class Job:
             sp.mkdir(parents=True)
             extra = []
             if has_pano:      # 360 펼친 사진은 화각·방향을 정확히 알고 있으므로 고정
-                extra = (["--GlobalMapper.refine_sensor_from_rig", "0", "--GlobalMapper.ba_refine_focal_length", "0",
-                          "--GlobalMapper.ba_refine_extra_params", "0"] if mapper == "global_mapper" else
-                         ["--Mapper.ba_refine_sensor_from_rig", "0", "--Mapper.ba_refine_focal_length", "0", "--Mapper.ba_refine_extra_params", "0"])
+                g = mapper == "global_mapper"
+                extra = ["--GlobalMapper.refine_sensor_from_rig" if g else "--Mapper.ba_refine_sensor_from_rig", "0"]
+                # 일반 사진 · 영상이 함께 있으면 그쪽 렌즈 값(초점 · 왜곡)은 계산해야 함 — 같이 고정하면 처음 어림값에 묶여 모양이 틀어짐
+                # (360 + 드론 영상: 드론 초점 1536 → 실제 911, GPS 와 어긋남 10.8 m → 2.8 m. 풀어 둬도 360 쪽 초점은 480 ± 0.5 로 그대로)
+                if not prep["lists"].get("persp"):
+                    extra += (["--GlobalMapper.ba_refine_focal_length", "0", "--GlobalMapper.ba_refine_extra_params", "0"] if g else
+                              ["--Mapper.ba_refine_focal_length", "0", "--Mapper.ba_refine_extra_params", "0"])
             if mapper != "global_mapper":
                 # 전체 다시 맞추기(전역 번들 조정)를 사진이 40% 늘 때마다·최대 2번 다듬기로 (기본 10%·5번)
                 # 교량 621장(맥): 28.4분 → 14.1분, 614장·GPS 어긋남 0.069 → 0.071 m 로 같음
