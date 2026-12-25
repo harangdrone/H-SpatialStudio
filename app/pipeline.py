@@ -926,7 +926,9 @@ class Job:
         if prep["lists"].get("unfold"):   # 360 원본을 보정해 펼친 사진(다른 입력과 함께 쓸 때) — 화각을 아는 일반 사진
             features([colmap, "feature_extractor", "--database_path", db, "--image_path", img, "--image_list_path", prep["lists"]["unfold"],
                       "--ImageReader.single_camera_per_folder", "1", "--ImageReader.camera_model", "SIMPLE_PINHOLE",
-                      "--ImageReader.camera_params", prep["unfold"]["params"], "--ImageReader.mask_path", self.work / "masks", *gpu],
+                      "--ImageReader.camera_params", prep["unfold"]["params"], "--ImageReader.mask_path", self.work / "masks",
+                      # 펼친 사진은 한 순간에 14장 — 장마다 특징이 많으면(평균 4,800) 순서대로 맞추기가 길어짐(특징 수의 제곱). 이어 붙인 360 은 평균 1,700. 상한 1,500 이면 방향이 여럿인 점까지 평균 약 1,800
+                      "--SiftExtraction.max_num_features", "1500", *gpu],
                      env=env, watch=feat_watch)
         if prep["lists"].get("pano") or prep["lists"].get("unfold"):
             # 여러 방향을 한 몸(리그)으로 — 방향끼리의 각도는 정확히 알고 있음
