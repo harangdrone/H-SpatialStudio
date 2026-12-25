@@ -861,16 +861,22 @@ def _sharp_times(path, key, size, interval, stride, dur, cancel, progress, share
     return picks
 
 
+def _moved_m(gps, last) -> float:
+    """두 기록 사이에 움직인 거리(m). 높이도 셈 — 곧게 올라가는 이륙 · 내려오는 착륙은 수평으로는 제자리지만 장면이 바뀜
+    (수평만 보면 이륙 4초~13초 사이 프레임이 모두 빠져, 땅에서 찍은 다른 촬영과 이어 줄 사진이 없어짐)."""
+    dy = (gps["lat"] - last["lat"]) * 111320
+    dx = (gps["lon"] - last["lon"]) * 111320 * math.cos(math.radians(gps["lat"]))
+    dz = (gps["alt"] - last["alt"]) if gps.get("alt") is not None and last.get("alt") is not None else 0.0
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+
+
 def _moved(picks, track, min_move_m):
     """고른 시각 중 제자리 비행(호버링) 구간을 뺀 [(시각, gps)]."""
     out, last_gps = [], None
     for _, t in picks:
         gps = track_at(track, t) if track else None
-        if gps and last_gps and min_move_m > 0:
-            dy = (gps["lat"] - last_gps["lat"]) * 111320
-            dx = (gps["lon"] - last_gps["lon"]) * 111320 * math.cos(math.radians(gps["lat"]))
-            if math.hypot(dx, dy) < min_move_m:
-                continue
+        if gps and last_gps and min_move_m > 0 and _moved_m(gps, last_gps) < min_move_m:
+            continue
         last_gps = gps or last_gps
         out.append((t, gps))
     return out
@@ -912,11 +918,8 @@ def _open_video(path):
 def _emit(best, track, last_gps, min_move_m):
     _, t, fr = best
     gps = track_at(track, t) if track else None
-    if gps and last_gps and min_move_m > 0:
-        dy = (gps["lat"] - last_gps["lat"]) * 111320
-        dx = (gps["lon"] - last_gps["lon"]) * 111320 * math.cos(math.radians(gps["lat"]))
-        if math.hypot(dx, dy) < min_move_m:         # 제자리 비행(호버링) 구간은 같은 장면이 겹치므로 건너뜀
-            return None
+    if gps and last_gps and min_move_m > 0 and _moved_m(gps, last_gps) < min_move_m:
+        return None                                 # 제자리 비행(호버링) 구간은 같은 장면이 겹치므로 건너뜀
     arr = fr.to_ndarray(format="rgb24")
     rot = getattr(fr, "rotation", 0) or 0           # 휴대폰 세로 영상
     if rot:
@@ -1063,11 +1066,8 @@ def raw360_frames(info, interval: float, side: int, cancel=lambda: False, progre
     want = {}
     for _, t in picks:
         gps = track_at(track, t) if track else None
-        if gps and last_gps and min_move_m > 0:
-            dy = (gps["lat"] - last_gps["lat"]) * 111320
-            dx = (gps["lon"] - last_gps["lon"]) * 111320 * math.cos(math.radians(gps["lat"]))
-            if math.hypot(dx, dy) < min_move_m:
-                continue
+        if gps and last_gps and min_move_m > 0 and _moved_m(gps, last_gps) < min_move_m:
+            continue
         last_gps = gps or last_gps
         want[round(t * 1000)] = (t, gps)
     if not want:
