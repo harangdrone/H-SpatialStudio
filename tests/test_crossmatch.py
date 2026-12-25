@@ -75,7 +75,8 @@ class CrossMatch(unittest.TestCase):
         # 360 의 5 와 드론의 40 만 우연히 맞음(다른 곳) → 그 짝을 지워 둘이 붙지 않게
         res, _ = self.run_link(lambda p, q: 40 if (p, q) == (5, 40) or (p, q) == (0, 0) else 0)
         self.assertEqual(res["links"][("360.mp4", "drone.mp4")], (0, 0, 0))
-        self.assertEqual(res["cut"], [("360.mp4", "drone.mp4")])
+        self.assertEqual(list(res["cut"]), [("360.mp4", "drone.mp4")])
+        self.assertLess(res["cut"][("360.mp4", "drone.mp4")], crossmatch.MIN_LINK)
 
     def test_nothing_in_common(self):
         res, asked = self.run_link(lambda p, q: 3)

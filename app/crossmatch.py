@@ -202,9 +202,10 @@ def link(db: Path, sources: dict, work: Path, match, cancelled=lambda: False, an
         hits = [c for c in cells if best(groups, c, ids, rows) >= HIT]
         hits_all += hits
         cells = around(groups, hits, tried)
-    cut = {(a, b) for a, b, _ in cut_weak(db, groups)}
+    weak = {(a, b): n for a, b, n in cut_weak(db, groups)}
+    cut = set(weak)
     links = {}
     for a, b in sorted(every | cut):
         h = [] if (a, b) in cut else [c for c in hits_all if c[0] == a and c[2] == b]
         links[(groups[a][0], groups[b][0])] = (len(h), len({c[1] for c in h}), len({c[3] for c in h}))
-    return dict(pairs=n_pairs, links=links, cut=[(groups[a][0], groups[b][0]) for a, b in sorted(cut)])
+    return dict(pairs=n_pairs, links=links, cut={(groups[a][0], groups[b][0]): weak[(a, b)] for a, b in sorted(cut)})

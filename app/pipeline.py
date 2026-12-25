@@ -778,6 +778,9 @@ class Job:
         if lost:
             lines.append(tr("입력들이 서로 겹쳐 찍힌 장면이 적으면 하나로 이어지지 않습니다.",
                             "Inputs are not joined when too few scenes are shared between them."))
+            if (prep.get("links") or {}).get("cut"):
+                lines.append(tr("조금 겹친 곳은 있었지만 잇기에는 모자랐습니다. 각 촬영의 시작 부분을 같은 곳에서 더 길게 겹쳐 찍어 주세요.",
+                                "A little was shared, but not enough to join them. Start each capture at the same spot and overlap it for longer."))
         title = (tr("위치를 계산하지 못한 입력이 있습니다", "Some inputs could not be placed") if lost
                  else tr("위치를 계산하지 못한 사진이 많습니다", "Many images could not be placed"))
         if self.ask("inputs", title, lines, [("continue", tr("빠진 채로 계속", "Continue without them")),
@@ -970,7 +973,8 @@ class Job:
                                   cancelled=lambda: self._cancel)
             for (la, lb), (n, na, nb) in (res or {}).get("links", {}).items():
                 self.log(tr(f"     {la} ↔ {lb}: 이어지는 순간 {n}쌍", f"     {la} ↔ {lb}: {n} joining moment pairs") if n
-                         else tr(f"     {la} ↔ {lb}: 맞은 곳이 너무 적어 잇지 않음", f"     {la} ↔ {lb}: too little in common — not joined") if (la, lb) in res.get("cut", ())
+                         else tr(f"     {la} ↔ {lb}: 맞은 곳이 너무 적어 잇지 않음 (순간 {res['cut'][(la, lb)]}쌍 · {crossmatch.MIN_LINK}쌍 이상 필요)",
+                                 f"     {la} ↔ {lb}: too little in common — not joined ({res['cut'][(la, lb)]} moment pairs, {crossmatch.MIN_LINK} needed)") if (la, lb) in res.get("cut", {})
                          else tr(f"     {la} ↔ {lb}: 이어지는 곳을 찾지 못함", f"     {la} ↔ {lb}: nothing found that joins them"))
             if res:
                 self.log(tr(f"     사진 {res['pairs']}쌍을 맞춰 봄 ({time.time() - t0:.0f}초)", f"     {res['pairs']} image pairs tried ({time.time() - t0:.0f} s)"))
