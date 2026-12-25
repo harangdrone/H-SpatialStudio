@@ -1236,6 +1236,7 @@ class Job:
                 return hs_val("FAIL", "splats")
 
             resumed = restarted = kept = False
+            busy_n = 0
             resume = None
             while True:
                 cmd = [brush, ds, "--total-train-iters" if "total-train-iters" in flags else "--total-steps", str(steps),
@@ -1277,14 +1278,33 @@ class Job:
                          + (tr(f" — 그때 가우시안 {n_last:,}개", f" — {n_last:,} splats at that point") if n_last else ""))
                 gpu_stop = self.last_code == 3 or (self.last_code == 1 and self.last_gpu_lost)
                 busy = self.last_code == 1 and getattr(self, "last_gpu_busy", False)
-                if newer and not kept and not resumed and not restarted and busy and ckpt.exists():
-                    # 맥: 다른 프로그램과 그래픽을 함께 쓰다 끊긴 것(메모리 부족 아님) → 한 번은 상한을 그대로 두고 이어서. 또 멈추면 아래 규칙대로
-                    kept, resume = True, str(ckpt)
+                if newer and busy and not resumed and not restarted:
+                    # 맥: 화면을 쓰는 다른 프로그램에 밀려 그래픽 명령이 버려진 것(Impacting Interactivity) — 메모리 부족이 아니므로
+                    # 가우시안 수를 줄이지 않음. 한 번은 저절로(체크포인트가 있으면 거기서, 없으면 처음부터), 또 멈추면 물어봄(두 번까지)
+                    busy_n += 1
+                    if busy_n > 1:
+                        msg = (tr(f"화면을 쓰는 다른 프로그램 때문에 3DGS 학습이 {stop_it:,}/{steps:,}회에서 멈췄습니다 (그래픽 메모리 부족이 아닙니다).",
+                                  f"3DGS training stopped at {stop_it:,}/{steps:,} steps because another program was using the graphics (not out of GPU memory)."),
+                               tr("3D 화면 · 영상 · 게임처럼 그래픽을 많이 쓰는 프로그램을 닫은 뒤 다시 시도해 주세요.",
+                                  "Close programs that use the graphics heavily (3D views, video, games), then try again."))
+                        if busy_n > 3 or self.ask("gpu_busy", msg[0], [msg[1]],
+                                                  [("continue", tr("다시 시도", "Try again")), ("stop", tr("그만두기", "Stop"))]) != "continue":
+                            raise RuntimeError(msg[0] + " " + msg[1] + tr(" (중간 결과는 work/train 에 있음)", " (partial result in work/train)"))
+                    else:
+                        time.sleep(15)                     # 바로 다시 하면 같은 까닭으로 또 끊김
+                    kept, resume = True, (str(ckpt) if ckpt.exists() else None)
                     self.train_note = "resumed"
-                    ck_it = hs_val("CKPT", "iter")
-                    at_ko, at_en = (f"({ck_it:,}회)", f"(step {ck_it:,}) ") if ck_it else ("", "")
-                    self.log(tr(f"   그래픽 작업이 잠깐 끊겼습니다 — 마지막 체크포인트{at_ko}부터 같은 설정으로 이어서 학습합니다",
-                                f"   The GPU work was interrupted — resuming from the last checkpoint {at_en}with the same settings"))
+                    if resume:
+                        ck_it = hs_val("CKPT", "iter")
+                        at_ko, at_en = (f"({ck_it:,}회)", f"(step {ck_it:,}) ") if ck_it else ("", "")
+                        self.log(tr(f"   화면을 쓰는 다른 프로그램 때문에 학습이 끊겼습니다 — 마지막 체크포인트{at_ko}부터 같은 설정으로 이어서 학습합니다",
+                                    f"   Training was interrupted by another program using the graphics — resuming from the last checkpoint {at_en}with the same settings"))
+                    else:
+                        self.log(tr("   화면을 쓰는 다른 프로그램 때문에 학습이 끊겼습니다 — 같은 설정으로 처음부터 다시 학습합니다",
+                                    "   Training was interrupted by another program using the graphics — training again from the start with the same settings"))
+                        for f in cands:
+                            f.unlink(missing_ok=True)
+                        self.step_frac = span["a"]
                     continue
                 if newer and not resumed and not restarted and gpu_stop and ckpt.exists() and n_last:
                     # 메모리 부족(코드 3) 또는 그래픽 장치 멈춤(코드 1 + Failed to read counts·device lost·Impacting Interactivity)
