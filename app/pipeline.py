@@ -882,8 +882,8 @@ class Job:
                 unknown += 1                               # 높이를 오르내린 촬영인데 이륙 기준 높이를 모름
         if hs:
             low = min(hs)
-            self.log(tr(f"   360 과 이어 준 드론 장면의 가장 낮은 높이: 이륙 지점 위 {low:.1f} m",
-                        f"   Lowest drone view joined to the 360 capture: {low:.1f} m above takeoff"))
+            more = tr(f" (이어 준 드론 장면 {len(hs)}장)", f" ({len(hs)} drone views joined)")
+            self.log(tr(f"   360 과 이어 준 드론 장면의 가장 낮은 높이: 이륙 지점 위 {low:.1f} m", f"   Lowest drone view joined to the 360 capture: {low:.1f} m above takeoff") + more)
             if low > HIGH_JOIN_M:
                 self.join_note = "high"
                 self.log(tr("   주의: 드론이 높이 올라간 뒤의 장면만 360 과 이어졌습니다. 360 쪽 크기와 자리가 틀릴 수 있으니 결과를 확인하세요. 드론이 땅에서 이륙하는 장면부터 넣으면 정확해집니다.",
@@ -1253,6 +1253,7 @@ class Job:
         import os
         steps = int(os.environ.get("HD_STUDIO_STEPS") or P["steps"])   # 시험용으로 학습 횟수만 줄일 때
         srcs = prep.get("sources") or {}
+        longer = {"extra": 0}                              # 늘린 학습 횟수 — 첫 중간 저장 때 '약 n분 더' 를 알림
         if (not os.environ.get("HD_STUDIO_STEPS") and len(srcs) > 1 and prep["lists"].get("persp")
                 and (prep["lists"].get("pano") or prep["lists"].get("unfold"))):
             # 360 과 일반 사진 · 영상을 함께: 학습은 사진을 고르게 뽑으므로 장수가 적은 쪽(보통 드론)이 덜 학습됨 → 횟수를 늘림
@@ -1261,6 +1262,7 @@ class Job:
             if more > steps:
                 self.log(tr(f"   여러 촬영을 함께 넣어 학습을 더 합니다 ({steps:,} → {more:,}회)",
                             f"   Several captures together — training for longer ({steps:,} → {more:,} steps)"))
+                longer["extra"] = more - steps
                 steps = more
         t0w = {"t": time.time()}
         span = {"a": 0.0, "b": 1.0}                         # 나눠 학습할 때 이 칸이 차지하는 진행률 구간
@@ -1277,6 +1279,11 @@ class Job:
                         seen_at[int(m.group(1))] = time.time() - t_train
                         files[int(m.group(1))] = f
                         self.log(tr(f"   학습 {int(m.group(1)):,}/{steps:,}회", f"   training {int(m.group(1)):,}/{steps:,} steps"))
+                        if longer["extra"] and int(m.group(1)) > 0:    # 지금까지의 빠르기로 어림
+                            mins = max(1, round(seen_at[int(m.group(1))] / int(m.group(1)) * longer["extra"] / 60))
+                            longer["extra"] = 0
+                            self.log(tr(f"   여러 촬영을 함께 넣어 늘린 학습은 약 {mins}분 더 걸립니다",
+                                        f"   The longer training for several captures adds about {mins} min"))
                 if seen_at:
                     last = max(seen_at)
                     for d, f in list(files.items()):       # 중간 저장은 진행률 확인용 → 마지막 것만 남김
