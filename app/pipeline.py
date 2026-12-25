@@ -93,7 +93,7 @@ def default_penalty_args(pano: bool, flags, extra=()) -> list[str]:
 
 NEW_ENGINE_FLAGS = ("checkpoint-every", "resume", "gpu-mem-budget")   # 하랑드론 엔진 hs-main 7c04804f 부터. 옛 엔진(dev.3·공식 Brush)엔 없음
 CHECKPOINT_EVERY = 2000
-HIGH_JOIN_M = 8.0              # 360 과 이어 준 드론 장면이 모두 이륙 지점 위 이 높이를 넘으면 주의(막지 않음)
+HIGH_JOIN_M = 3.0              # 360 과 이어 준 드론 장면이 모두 이륙 지점 위 이 높이를 넘으면 주의(막지 않음) — 0 m: 3번 모두 맞음, 5.1 m: 3번 중 1번 틀림
 # 코드 1 로 끝났어도 이 줄이 있으면 그래픽 장치가 멈춘 것(메모리 부족이 이 자리에서 드러나거나 GPU 시간 초과 — macOS 감시·윈도 TDR)
 # → 가우시안을 줄여 이어서 하면 풀림(엔진 문서 4-3)
 # macOS 가 '화면 반응을 방해한다'며 그래픽 작업을 끊은 것 — 메모리 부족이 아니라 다른 프로그램과 그래픽을 함께 쓸 때 남
