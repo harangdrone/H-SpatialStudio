@@ -847,6 +847,21 @@ class Job:
             if m:
                 self.step_frac = int(m.group(1)) / max(int(m.group(2)), 1)
         self.run(cmd + mgpu + rig, env=env, watch=match_watch)
+        if cmd[1] == "sequential_matcher" and not prep["fish"] and len(prep.get("sources") or {}) > 1:
+            # 순서대로만 맞추면 다른 입력(영상 · 폴더)의 사진과는 한 번도 맞춰 보지 않음 → 입력 사이를 잇는 짝을 따로 찾음
+            import crossmatch
+            self.log(tr("   입력 사이를 잇는 사진을 찾습니다", "   Looking for images that join the inputs"))
+            t0 = time.time()
+            res = crossmatch.link(db, prep["sources"], self.work,
+                                  lambda f: self.run([colmap, "matches_importer", "--database_path", db, "--match_list_path", f,
+                                                      "--match_type", "pairs"] + mgpu + rig, env=env),
+                                  cancelled=lambda: self._cancel)
+            for (la, lb), (n, na, nb) in (res or {}).get("links", {}).items():
+                self.log(tr(f"     {la} ↔ {lb}: 이어지는 순간 {n}쌍", f"     {la} ↔ {lb}: {n} joining moment pairs") if n
+                         else tr(f"     {la} ↔ {lb}: 이어지는 곳을 찾지 못함", f"     {la} ↔ {lb}: nothing found that joins them"))
+            if res:
+                self.log(tr(f"     사진 {res['pairs']}쌍을 맞춰 봄 ({time.time() - t0:.0f}초)", f"     {res['pairs']} image pairs tried ({time.time() - t0:.0f} s)"))
+            prep["links"] = res
         self.end("match")
 
         # 4 위치 계산
