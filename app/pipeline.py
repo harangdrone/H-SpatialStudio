@@ -37,7 +37,7 @@ import media  # noqa: E402
 from media import IMG_EXT, VID_EXT  # noqa: E402,F401  (studio.py 에서 씀)
 
 EXPOSURE_SPREAD_ON = 1.0      # 스톱 — 이보다 노출이 퍼진 사진 묶음이면 사진별 밝기 보정 (HGC 드론 0.6스톱: 효과 없음)
-def engine_splat_cap(long_px: float, penalty: bool = False, log=None, pano: bool = False) -> int | None:
+def engine_splat_cap(long_px: float, penalty: bool = False, log=None, pano: bool = False, limit: int | None = None) -> int | None:
     """상한 식(엔진 문서 4-3): (0.8 × 그래픽 메모리 GB − 1.0)e9 ÷ 가우시안 하나당 바이트, 최소 30만.
     - 윈도·리눅스(NVIDIA, 카드 메모리): 1,900 B, 계수 없음(벌점·360 상관없이) — 대표 승인 2026-12-16(엔진 세션 제안: 12-16 윈도
       E392 470만 체크포인트만 23.68 dB·멈춤 없음). 12 GB → 452만, 8 GB → 284만, 16 GB → 621만.
@@ -55,8 +55,11 @@ def engine_splat_cap(long_px: float, penalty: bool = False, log=None, pano: bool
         k, per = 1.0, 1900.0
     cap = int(max((0.8 * gb - 1.0) * 1e9 / per, 300_000))
     if log:
-        log(tr(f"   그래픽 메모리 {gb:.1f} GB · 학습 사진 긴 변 {long_px:.0f} px" + (" · 360 + 벌점" if k < 1 else " · 벌점" if penalty else "") + f" → 가우시안 최대 {cap / 1e6:.2f}백만 개",
-               f"   GPU memory {gb:.1f} GB · training long side {long_px:.0f} px" + (" · 360 + penalty" if k < 1 else " · penalty" if penalty else "") + f" → at most {cap / 1e6:.2f} million splats"))
+        shown = min(cap, limit) if limit else cap          # 화면 글은 실제로 쓰는 상한(품질 상한이 더 작으면 그 값)
+        by_ko = " (이 품질의 상한)" if limit and limit < cap else ""
+        by_en = " (the limit of this quality)" if limit and limit < cap else ""
+        log(tr(f"   그래픽 메모리 {gb:.1f} GB · 학습 사진 긴 변 {long_px:.0f} px" + (" · 360 + 벌점" if k < 1 else " · 벌점" if penalty else "") + f" → 가우시안 최대 {shown / 1e6:.2f}백만 개{by_ko}",
+               f"   GPU memory {gb:.1f} GB · training long side {long_px:.0f} px" + (" · 360 + penalty" if k < 1 else " · penalty" if penalty else "") + f" → at most {shown / 1e6:.2f} million splats{by_en}"))
     return cap
 
 
@@ -1317,7 +1320,7 @@ class Job:
             self.log(tr("   360 입력: 가우시안 벌점(불투명도·크기 0.01)을 켭니다", "   360 input: splat penalty (opacity and scale 0.01) on"))
 
         def splat_cap(log=None):
-            c = [x for x in (P.get("splats"), engine_splat_cap(train_long, penalty, log=log, pano=is360)) if x]
+            c = [x for x in (P.get("splats"), engine_splat_cap(train_long, penalty, log=log, pano=is360, limit=P.get("splats"))) if x]
             return min(c) if c else None
         cap = splat_cap(self.log)
         if splats_override():                           # 시험용: 가우시안 상한을 직접(식보다 커도) — 멈추면 아래 다시 학습 규칙 그대로
