@@ -12,7 +12,7 @@ Create **3DGS from photos, videos and 360° photos/videos** on your own computer
    - Videos: the sharpest frame of each interval is taken. The interval is automatic, or you can set it.
    - DJI drone videos are placed on the map using the flight record inside the video (or the SRT subtitle file).
    - Raw 360 camera videos (DJI .OSV · Insta360 .insv) can be used as they are — the lens images are used directly, without stitching.
-     - In that case only the raw videos are used.
+     - They can be used together with drone photos or videos. Start or end each capture at the same place so that they join; when they do not, the program asks before it continues.
      - The camera's motion sensor levels the result, whichever way the lenses face (front/back or up/down).
      - Raw 360 photos (.insp) must first be exported as "360 photo" from the camera app.
 3. Enter a site name, choose a quality (Fast · Normal · High quality) and click **Create 3DGS**.

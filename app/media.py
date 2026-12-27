@@ -176,11 +176,6 @@ def scan(src, deep: bool = True):
 
 def summary(s):
     vids, skipped = s["videos"], list(s["skipped"])
-    raws = [v for v in vids if v.get("raw360")]
-    others = len(s["photos"]) + len(s["panos"]) + len(vids) - len(raws)
-    if raws and others:                                 # 지금은 360 원본과 다른 입력을 함께 쓰지 못함 — 시작하기 전에 알림
-        skipped.insert(0, tr(f"다른 사진·영상 {others}개 (360 원본 영상이 있으면 그것만 씁니다 — 함께 쓰려면 카메라 앱에서 360 영상으로 내보내 주세요)",
-                             f"{others} other photos/videos (when raw 360 videos are present only they are used — to combine them, export 360 video from the camera app)"))
     if len(skipped) > 8:
         skipped = skipped[:8] + [tr(f"그 밖 {len(skipped) - 8}개", f"{len(skipped) - 8} more")]
     return dict(photos=len(s["photos"]), panos=len(s["panos"]), videos=len(vids),
