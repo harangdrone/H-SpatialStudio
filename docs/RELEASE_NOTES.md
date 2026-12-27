@@ -28,7 +28,7 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 - **360 and drone captures in one result.** Put a 360 video and drone photos or videos in together and they become one 3DGS: the ground-level detail of the 360 camera and the roofs and surroundings from the drone. Raw 360 recordings can now be mixed with other inputs too; this was tested with .OSV, not yet with .insv. When some inputs have GPS, the whole result is placed on the map.
 - **How to capture for it.** Start or end each capture at the same place, so that the same things are seen from close by in both. A drone that takes off next to the spot where the 360 walk begins is enough.
 - **The program checks that the inputs really join.** If they share too little, it asks before training and shows which inputs fell apart, instead of producing a result with the wrong size. A caution is shown when only drone views from high up join the 360 capture.
-- **Limits to know.** Directions the drone did not film can come out blurry, so fly around the building and film its sides as well, not only from above. With a single drone video, or when the GPS of the drone is off, the position on the map, the height and the size (scale) of the result can differ. If you need exact dimensions, check the result against a distance you measured on site.
+- **Limits to know.** Directions the drone did not film can come out blurry. Where flying is allowed and safe, film the sides of the building as well, not only from above. The position on the map, the height and the size (scale) of the result are estimates and can differ from reality, especially with a single drone video or when the drone's GPS is off. Before you use dimensions, compare the result with distances you measured on site. It does not replace a survey.
 - **Mixed captures train for longer**, and the log says about how much time that adds.
 - **iPhone HEIC photos and H.265 video** are read with the decoders of the operating system. On Windows this needs the HEVC and HEIF extensions from the Microsoft Store; the program says so when they are missing. Photos that cannot be read are skipped with a reason.
 - **Asks before replacing a result.** If the result folder already holds a 3DGS, the program asks first.
@@ -113,7 +113,7 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 
 ## Features
 
-- Photo folder → 3DGS. With GPS, the result is levelled, scaled to real size and placed on the map automatically.
+- Photo folder → 3DGS. With GPS, the result is levelled, scaled to approximate real size and placed on the map automatically.
 - The sharpest frames are extracted from videos (MP4 · MOV). DJI videos are placed on the map from their embedded flight record.
 - 360° photos/videos (equirectangular 2:1) and raw 360 camera videos (.insv · .OSV).
 - Built-in 3D viewer (keyboard and mouse), and "View in H-Space" for more tools on the web.

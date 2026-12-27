@@ -24,7 +24,7 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Proces
 
 ## How to use
 
-1. Drop folders or files of photos/videos on the left, or use "Select folder" / "Select files". Mixed inputs are fine, including raw 360 videos (.insv · .OSV) together with drone photos or videos. Start or end each capture at the same place so that they join; when they do not, the program asks before it continues. Directions the drone did not film can come out blurry, so film the sides of the building as well. With a single drone video, or when its GPS is off, the map position, height and size (scale) of the result can differ — check a distance you measured on site if you need exact dimensions.
+1. Drop folders or files of photos/videos on the left, or use "Select folder" / "Select files". Mixed inputs are fine, including raw 360 videos (.insv · .OSV) together with drone photos or videos. Start or end each capture at the same place so that they join; when they do not, the program asks before it continues. Directions the drone did not film can come out blurry; where flying is allowed and safe, film the sides of the building as well. The map position, height and size (scale) of the result are estimates and can differ from reality, especially with a single drone video or when its GPS is off. Compare them with distances you measured on site before you use dimensions.
 2. Enter a site name, pick a quality (Fast · Normal · High quality), then click **Create 3DGS**.
 3. When it finishes, the result appears in the 3D viewer on the right. From there:
    - **Open in Space** (3D) or **Open in Spatial** (map) shows it on the web. The page reads the result from your computer; nothing is uploaded.
