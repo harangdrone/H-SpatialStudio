@@ -10,6 +10,8 @@ A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 3
 COLMAP and Brush are included, so it works right after installation. Training runs on the graphics card. Auto classification can use an NVIDIA card on Windows when CUDA is installed (see the README). The other steps run on the CPU.
 The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
 
+Source of the bundled engines and FFmpeg: `H-SpatialStudio-0.7.2-third-party-source.tar.xz` (attached to this release).
+
 The programs are not code-signed yet, so a warning appears the first time. Once allowed, the program opens normally from then on.
 
 **Windows**
