@@ -1,15 +1,11 @@
 name: Build
 
 # 설치 파일 만들기 — 윈도(Inno Setup .exe) · 맥(.dmg), COLMAP · Brush 포함.
-# main 에 push 하거나 Actions 탭에서 직접 실행 → Artifacts. v* 태그를 push 하면 GitHub Releases 에도 올림(v0.4.0-beta.1 처럼 '-' 가 있으면 사전 배포판).
-# 윈도·맥은 서로 따로 끝나고 따로 릴리스에 올림 — 맥이 실패해도 윈도 결과·릴리스는 그대로.
-# 맥 job 이 실패하면(호스트 러너를 못 얻는 일 포함) 다시 돌리지 말고 맥에서 scripts/build_mac.sh --upload <태그> 로 올림(README.md "Release builds").
+# Actions 탭에서 직접 실행할 때만 돎 → Artifacts. push 나 태그로는 빌드하지 않고, 릴리스에 올리지도 않음.
+# 윈도·맥은 서로 따로 끝남 — 맥이 실패해도 윈도 결과는 그대로.
+# 맥 job 이 실패하면(호스트 러너를 못 얻는 일 포함) 다시 돌리지 말고 맥에서 scripts/build_mac.sh 로 만듦(README.md "Release builds").
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    tags: ["v*"]
-    paths-ignore: ["**.md", "docs/**", "bench/**"]
 
 concurrency:
   group: build-${{ github.ref }}
@@ -17,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'harangdrone/H-SpatialStudio'    # a copy of the repository does not build or publish
+    if: github.repository == 'harangdrone/H-SpatialStudio'    # a copy of the repository does not build
     strategy:
       fail-fast: false
       matrix:
@@ -88,15 +84,7 @@ jobs:
         with:
           name: HSpatialStudio-${{ runner.os }}
           path: ${{ matrix.out }}
-          retention-days: 30
+          retention-days: 3
           compression-level: 0
-      - name: Release (tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "H-Spatial Studio $GITHUB_REF_NAME" --notes-file docs/RELEASE_NOTES.md $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease) || true
-          gh release upload "$GITHUB_REF_NAME" ${{ matrix.out }} --clobber
     permissions:
-      contents: write
+      contents: read

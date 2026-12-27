@@ -24,7 +24,7 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Proces
 
 ## How to use
 
-1. Drop folders or files of photos/videos on the left, or use "Select folder" / "Select files". Mixed inputs are fine, except raw 360 videos (.insv · .OSV): when there are any, only those are used.
+1. Drop folders or files of photos/videos on the left, or use "Select folder" / "Select files". Mixed inputs are fine, including raw 360 videos (.insv · .OSV) together with drone photos or videos. Start or end each capture at the same place so that they join; when they do not, the program asks before it continues.
 2. Enter a site name, pick a quality (Fast · Normal · High quality), then click **Create 3DGS**.
 3. When it finishes, the result appears in the 3D viewer on the right. From there:
    - **Open in Space** (3D) or **Open in Spatial** (map) shows it on the web. The page reads the result from your computer; nothing is uploaded.
@@ -49,13 +49,13 @@ H-Spatial Studio connects to the H-Spatial spatial-intelligence platform. Proces
 | `app/osmedia.py` | H.265 video and HEIC photos through the decoders of the operating system (helper program hs-media) |
 | `app/fisheye.py` | Raw 360 fisheye: rotation between the lenses (hand-eye calibration), fisheye → 7 regular views and masks for training |
 | `app/imu360.py` | Raw 360 motion sensor → "up" direction. The sensor-to-lens rotation is solved automatically by comparing with the image rotations |
-| `app/engines.py` | Finds COLMAP and Brush (`engines/` → environment variables → PATH), or downloads them (COLMAP official release, Brush from our fork [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush), version in `BRUSH_TAG`) |
+| `app/engines.py` | Finds COLMAP and Brush (`engines/` → environment variables → PATH), or downloads them (COLMAP from our build repository [H-Spatial-Builds](https://github.com/harangdrone/H-Spatial-Builds), Brush from our fork [H-Spatial-Brush](https://github.com/harangdrone/H-Spatial-Brush), version in `BRUSH_TAG`) |
 | `app/gpu.py` | Graphics card detection; per-browser "High performance GPU" setting on Windows |
 | `app/ui/` | Main screen `index.html`, built-in viewer `viewer.html`, `vendor/` (three.js · Spark, MIT) |
 | `app/build.py`, `app/installer/` | Builds the program and installers (PyInstaller · Inno Setup · DMG) |
 | `recon/` | Finishing step — levelling, GPS position, real-world scale, cleanup, 3D Tiles for the map (numpy only). `hd_i18n.py` picks English or Korean messages |
 | `app/README.ko.md`, `app/THIRD_PARTY.ko.md` | Korean copies, installed next to the English ones |
-| `.github/workflows/build.yml` | Builds the Windows and macOS installers; `v*` tags are published to Releases |
+| `.github/workflows/build.yml` | Builds the Windows and macOS installers when started by hand in the Actions tab |
 | `scripts/build_mac.sh` | Builds the macOS DMG on a local Mac in a clean environment (fallback when the Actions macOS job fails) |
 
 ## Development
@@ -72,7 +72,8 @@ HD_STUDIO_STEPS=1500 .venv/bin/python app/studio.py   # testing: fewer training 
 
 ## Release builds
 
-- Windows and macOS build as separate jobs. A failed macOS job does not block the Windows installer or its upload to the release.
+- The build workflow runs only when started by hand in the Actions tab. It does not run on a push or a tag and does not publish; installers are attached to a release by hand.
+- Windows and macOS build as separate jobs. A failed macOS job does not block the Windows installer.
 - If the Actions macOS job fails once (including "job was not acquired by Runner"), do not re-run it. Build the DMG on a Mac instead:
 
 ```bash
