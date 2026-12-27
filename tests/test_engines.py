@@ -74,6 +74,22 @@ class FeatureThreads(unittest.TestCase):
         # a 48-megapixel photo is extracted at 3200 px like a 12-megapixel one: a few threads fewer, not one or two
         self.assertTrue(6 <= engines.feature_threads(48.8, 8064, cores=32, memory=(64.0, 45.0)) <= n)
 
+    def test_raw_360_lens_calibration_fits_the_memory(self):
+        # 1920 px fisheye images: about 1.1 GB a thread measured, so a 32-thread PC must not use every thread
+        side = 1920
+        for total, avail in ((32.0, 20.0), (16.0, 10.0)):
+            n = engines.feature_threads(side * side / 1e6, side, cores=32, memory=(total, avail))
+            self.assertTrue(1 <= n < 32, n)
+            self.assertLessEqual(n * 1.3, avail * 0.7)
+
+    def test_every_feature_extraction_gets_a_thread_count(self):
+        import re
+        src = (Path(__file__).resolve().parents[1] / "app" / "pipeline.py").read_text(encoding="utf-8")
+        calls = [m.start() for m in re.finditer(r'self\.run\(\[colmap, "feature_extractor"', src)]
+        self.assertTrue(calls)
+        for at in calls:
+            self.assertIn("--FeatureExtraction.num_threads", src[at:src.index("env=env", at)])
+
     def test_memory_is_read_on_this_computer(self):
         total, avail = engines.memory_gb()
         self.assertGreater(total, 1.0)

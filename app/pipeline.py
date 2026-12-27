@@ -652,7 +652,8 @@ class Job:
                       "--ImageReader.single_camera_per_folder", "1", "--ImageReader.camera_model", "OPENCV_FISHEYE",
                       "--ImageReader.camera_params", f"{fp['f0']:.3f},{fp['f0']:.3f},{fp['side'] / 2},{fp['side'] / 2},0,0,0,0",
                       "--ImageReader.mask_path", smasks, "--FeatureExtraction.max_image_size", fish_feat_size(fp["side"]),
-                      "--FeatureExtraction.use_gpu", "0"], env=env)
+                      "--FeatureExtraction.use_gpu", "0",
+                      "--FeatureExtraction.num_threads", feature_threads(fp["side"] ** 2 / 1e6, fp["side"])], env=env)
             self.run([colmap, "sequential_matcher", "--database_path", sdb, "--SequentialMatching.overlap", "20", "--FeatureMatching.use_gpu", "0"], env=env)
             self._fish_cal = None
             single = self._fish_rig(colmap, env, sdb, simg, rp, out=sub)
