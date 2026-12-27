@@ -7,7 +7,7 @@ A local program that creates 3D Gaussian Splatting (3DGS) from photos, videos, 3
 | Windows 10 · 11 (64-bit) | `HSpatialStudio-Setup-0.7.2.exe` — installs into your user folder, no administrator rights needed |
 | macOS (Apple Silicon) | `HSpatialStudio-0.7.2-macos-arm64.dmg` — drag the app into the Applications folder |
 
-COLMAP and Brush are included, so it works right after installation. With an NVIDIA graphics card, processing runs on the GPU.
+COLMAP and Brush are included, so it works right after installation. Training runs on the graphics card. Auto classification can use an NVIDIA card on Windows when CUDA is installed (see the README). The other steps run on the CPU.
 The interface is in **English and Korean** — switch with the EN / 한국어 buttons at the top of the program.
 
 The programs are not code-signed yet, so a warning appears the first time. Once allowed, the program opens normally from then on.
@@ -23,14 +23,14 @@ The programs are not code-signed yet, so a warning appears the first time. Once 
 
 ## What's new in 0.7.2
 
-- **360 and drone captures in one result.** Put a 360 video and drone photos or videos in together and they become one 3DGS: the ground-level detail of the 360 camera and the roofs and surroundings from the drone. Raw 360 recordings (.OSV · .insv) can now be mixed with other inputs too. When some inputs have GPS, the whole result is placed on the map.
+- **360 and drone captures in one result.** Put a 360 video and drone photos or videos in together and they become one 3DGS: the ground-level detail of the 360 camera and the roofs and surroundings from the drone. Raw 360 recordings can now be mixed with other inputs too; this was tested with .OSV, not yet with .insv. When some inputs have GPS, the whole result is placed on the map.
 - **How to capture for it.** Start or end each capture at the same place, so that the same things are seen from close by in both. A drone that takes off next to the spot where the 360 walk begins is enough.
 - **The program checks that the inputs really join.** If they share too little, it asks before training and shows which inputs fell apart, instead of producing a result with the wrong size. A caution is shown when only drone views from high up join the 360 capture.
 - **Mixed captures train for longer**, and the log says about how much time that adds.
 - **iPhone HEIC photos and H.265 video** are read with the decoders of the operating system. On Windows this needs the HEVC and HEIF extensions from the Microsoft Store; the program says so when they are missing. Photos that cannot be read are skipped with a reason.
 - **Asks before replacing a result.** If the result folder already holds a 3DGS, the program asks first.
 - **Fits itself to the memory of the PC.** Feature extraction uses as many threads as the free memory allows and tries once more with fewer when memory runs out.
-- **The program window opens only the program's own pages**, and usage reporting of the bundled libraries is switched off.
+- **The program window opens only the program's own pages.**
 - **Help links.** The "?" texts link to the online user manual.
 
 ## What's new in 0.7.0
